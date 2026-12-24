@@ -1,7 +1,7 @@
 # Release-candidate evidence (v0.2.0)
 
 Validated production source: e18007e290c3de77d250a5bf1877efc8a6d3f687.
-[GitHub Actions run 46241520619](https://github.com/itshak/gigachess-rs/actions/runs/46241520619): all seven jobs successful.
+[GitHub Actions run 46241520619](https://github.com/forceply/gigachess-rs/actions/runs/46241520619): all seven jobs successful.
 Baseline: v0.1.11. This is release-candidate evidence, not confirmation of publication.
 
 - [Complete summary](REPORT.md)
