@@ -1,31 +1,34 @@
 <p align="center">
-  <img src="./assets/logo.png" width="220" alt="GigaChess Logo" />
+  <img src="https://raw.githubusercontent.com/forceply/gigachess-rs/main/assets/logo.png" width="220" alt="GigaChess Rust logo" />
 </p>
 
-<h1 align="center">GigaChess</h1>
+<h1 align="center">GigaChess Rust</h1>
 
 <p align="center">
-  <strong>High-performance Rust chess rules and compact replay — MIT licensed.</strong><br>
-  PEXT / Fancy Magic bitboards, fast perft, 16-bit <code>moves2</code> binary replay engine, compact 96-byte positions, checked binary interchange with JavaScript, and allocation-free core move generation.
+  <strong>High-performance Rust chess rules and compact game replay.</strong><br />
+  Board96 · 16-bit moves2 · PEXT / Fancy Magic bitboards · Chess960 · allocation-free core move generation.
 </p>
 
 <p align="center">
-  <a href="https://github.com/itshak/gigachess-rs/actions/workflows/ci.yml"><img src="https://github.com/itshak/gigachess-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/forceply/gigachess-rs/actions/workflows/ci.yml"><img src="https://github.com/forceply/gigachess-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://crates.io/crates/gigachess"><img src="https://img.shields.io/crates/v/gigachess?style=flat-square&color=blue" alt="crates.io version"></a>
-  <a href="https://docs.rs/gigachess"><img src="https://docs.rs/gigachess/badge.svg" alt="docs.rs"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT"></a>
+  <a href="https://docs.rs/gigachess"><img src="https://img.shields.io/docsrs/gigachess?style=flat-square" alt="API documentation"></a>
+  <a href="https://github.com/forceply/gigachess-rs/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="https://forceply.com/libraries/gigachess"><strong>Project website</strong></a> · <a href="https://forceply.com/developers">Developer recipes</a> · <a href="https://forceply.com/benchmarks">Benchmarks</a>
 </p>
 
 ---
 
 > Designed as the high-performance backend engine for large-scale chess database
 > workstations, master game indexing, and search front-ends.
->
-> 🌐 **Looking for JavaScript or TypeScript?** Check out [**`gigachess` (JS/TS)**](https://github.com/itshak/gigachess) — a high-performance pure TypeScript chess library with chess.js/chessops-style interfaces and the same Board96 binary format. Available on [npm](https://www.npmjs.com/package/gigachess).
+
 
 ## Release status
 
-This documentation describes **GigaChess 0.5.1**, including the breaking
+The latest published version is [0.6.0](https://docs.rs/gigachess/0.6.0/gigachess/). The historical release notes below describe **GigaChess 0.5.1**, including the breaking
 square and move-list safety changes, opt-in parallelism and explicit cache
 restoration boundary. Check [crates.io](https://crates.io/crates/gigachess)
 for available releases. For 0.4.1 use its [versioned documentation](https://docs.rs/gigachess/0.4.1/gigachess/).
@@ -110,7 +113,7 @@ explicit. See [examples and semantics](docs/native-geometry-see.md).
 
 ## Board96 v1 — checked binary interchange
 
-The Board96 codec is documented in the published [v0.3.0 source](https://github.com/itshak/gigachess-rs/tree/v0.3.0) and on this branch. The benchmarks below are versioned historical evidence. Version 0.3.1 corrects null-move clocks without changing the binary layout.
+The Board96 codec is documented in the published [v0.3.0 source](https://github.com/forceply/gigachess-rs/tree/v0.3.0) and on this branch. The benchmarks below are versioned historical evidence. Version 0.3.1 corrects null-move clocks without changing the binary layout.
 
 The native `Board` retains its 96-byte size and 32-byte alignment. The
 new checked little-endian codec exchanges the same 96-byte payload with
@@ -149,8 +152,8 @@ The board is 96 bytes (previously 144 bytes). A thread-local counting allocator
 verified zero heap allocation/reallocation in warmed move generation, counting,
 full make/unmake and depth-2 perft on standard, promotion/EP and Chess960 positions.
 
-[Full versioned report, all 522 individual scenarios, raw repeated samples and runner metadata](https://github.com/itshak/gigachess-rs/tree/main/benchmarks/competitive/results/release-0.2.0).
-[Successful six-platform CI](https://github.com/itshak/gigachess-rs/actions/runs/46241520619).
+[Full versioned report, all 522 individual scenarios, raw repeated samples and runner metadata](https://github.com/forceply/gigachess-rs/tree/main/benchmarks/competitive/results/release-0.2.0).
+[Successful six-platform CI](https://github.com/forceply/gigachess-rs/actions/runs/46241520619).
 Tests compare the production candidate e18007e2 with v0.1.11 using the same
 pinned harness and paired ABBA repetitions, not historical experimental peaks.
 
@@ -210,7 +213,7 @@ coverage and native output contracts constrain cross-library comparisons.
   libraries produce per-ply Polyglot keys/checkers: GigaChess is 3.82× faster
   (keys only) and 3.12× faster (keys and checkers), geometric means over 12
   cases each. Native trusted input may be preprocessed; see the separate
-  [focused replay research](https://github.com/itshak/gigachess-rs/blob/main/docs/research/release-0.2.0-candidate.md).
+  [focused replay research](https://github.com/forceply/gigachess-rs/blob/main/docs/research/release-0.2.0-candidate.md).
 - Snapshot copying is competitive but not universally fastest; 15 losses and one
   exact tie. See the complete report for all 33 strict losses and 10 >3% baseline
   regressions. Generic portable promotion materialization is 0.831× vs v0.1.11
@@ -237,7 +240,7 @@ cargo bench --locked --bench codec_bench
 cargo run --release --locked --manifest-path benchmarks/competitive/Cargo.toml --features candidate-api
 ```
 
-See [the competitive harness](https://github.com/itshak/gigachess-rs/tree/main/benchmarks/competitive) for paired
+See [the competitive harness](https://github.com/forceply/gigachess-rs/tree/main/benchmarks/competitive) for paired
 baseline/candidate reproduction. The 93.5% claim applies only to
 this measured matrix, not every library, architecture or workload.
 
@@ -322,20 +325,19 @@ differential-tested against python-chess (23,907 positions,
 `scripts/diff_python_chess.py`); SAN rendering against shakmaty
 (`tests/san_parity.rs`).
 
-## Related chess libraries
+## ForcePly ecosystem
 
-Building a native backend or a full-stack chess application? Keep the chess rules in Rust and use the matching pure JavaScript/TypeScript implementation in the frontend. CBVault already uses the Rust core for native ChessBase game replay.
+Build a native backend or a full-stack chess application.
 
-| Project | Use it for |
-|---|---|
-| [GigaChess JS/TS](https://github.com/itshak/gigachess) | Pure JavaScript/TypeScript chess rules, move generation and game replay in browsers or Node.js |
-| **GigaChess Rust (this library)** | Native chess rules, legal move generation and high-throughput game replay |
-| [GigaBoard](https://github.com/itshak/gigaboard) | Accessible, high-performance React chessboard UI |
-| [CBVault](https://github.com/itshak/cbvault) | Read ChessBase databases and opening books, search games and export PGN |
+- [GigaChess JS/TS](https://github.com/forceply/gigachess) — Independent pure TypeScript engine with compatible Board96 and moves2 codecs.
+- [GigaBoard](https://github.com/forceply/gigaboard) — React chessboard UI for your frontend.
+- [ChessDB](https://github.com/forceply/chessdb) — Shared native Rust database and search contracts.
+- [CBVault](https://github.com/itshak/cbvault) — Native ChessBase database replay.
+- [PgnVault](https://github.com/forceply/pgnvault) — PGN processing and legal replay.
 
-Board96 v1 is a canonical 96-byte little-endian position format shared by GigaChess JS/TS and Rust, alongside the 16-bit `moves2` encoding. A web or desktop frontend and a Rust backend can exchange compatible positions using the checked binary codecs instead of repeatedly formatting and parsing FEN. This is a wire-format contract, not a guarantee about JavaScript object size, native memory layout, network latency or compatibility with older releases.
+Each project is independently distributed. Board96 describes a canonical wire format, not the native object layout.
 
-These four projects are MIT-licensed and separately distributed. You do not need to adopt the entire stack; each package brings only its own dependencies.
+[Explore ForcePly](https://forceply.com/libraries) · [Architecture and compatibility](https://forceply.com/developers#compatibility)
 
 ## Architecture
 
@@ -364,7 +366,7 @@ specifications.
 ## Shared JavaScript/Rust chess rules contract
 
 `gigachess` (this Rust crate) and the independent pure TypeScript
-[`gigachess`](https://github.com/itshak/gigachess) share the same moves2 word
+[`gigachess`](https://github.com/forceply/gigachess) share the same moves2 word
 layout, promotion codes, canonical king-to-initial-rook-square castling wire,
 null-move sentinel `0xffff`, Polyglot vector keys, and seeded Chess960
 castling-file keys. Neither package depends on the other or on WebAssembly.
@@ -390,15 +392,3 @@ piece validation.
 Re-run the [Rust performance and rules audit](openspec/changes/dual-engine-hardening-20261123/research.md)
 before relying on unqualified fastest claims beyond the documented historical
 hardware and workload.
-
-## ForcePly ecosystem
-
-[ForcePly](https://github.com/forceply) develops interoperable chess infrastructure:
-[GigaChess Rust](https://github.com/itshak/gigachess-rs) and
-[TypeScript](https://github.com/itshak/gigachess) provide chess rules and compact board representations;
-[ChessDB](https://github.com/forceply/chessdb) defines shared database contracts;
-[CBVault](https://github.com/itshak/cbvault), [PlyByte](https://github.com/forceply/plybyte)
-and [ScidVault](https://github.com/forceply/scidvault) provide native database implementations
-at their respective published or development stages.
-[PlyBridge](https://github.com/itshak/plybridge) is a conversion application in development.
-Each project has independent release and qualification criteria.
