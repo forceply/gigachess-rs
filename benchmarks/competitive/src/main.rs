@@ -547,6 +547,16 @@ fn corpus(label: &str, real: Option<&str>) {
         );
         assert_eq!(g.zobrist(), g.zobrist_full());
     }
+    let fens: Vec<_> = gb.iter().map(Board::to_fen).collect();
+    for (pos, fen) in gb.iter().zip(&fens) {
+        assert_eq!(parse_fen(fen).unwrap().to_board96().unwrap(),pos.to_board96().unwrap());
+        assert_eq!(shak(fen).zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,pos.zobrist());
+    }
+    row!("corpus_fen_parse",label,positions,
+        "giga"=>||{for f in &fens{bb(parse_fen(bb(f)).unwrap());}},
+        "shakmaty"=>||{for f in &fens{bb(shak(bb(f)));}},
+        "ultra"=>||{for f in &fens{bb(ultra::parse_fen(bb(f)).unwrap());}},
+        "cozy"=>||{for f in &fens{bb(C::from_fen(bb(f),false).unwrap());}});
     row!("polyglot_key",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("polyglot_recompute",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist_full());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("repetition_key",label,positions,"giga"=>||{for b in &gb{bb(b.repetition_key());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::Legal));}});
