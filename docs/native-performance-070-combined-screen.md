@@ -376,3 +376,59 @@ SHA-256 `1f28e7077f19055075d308138f8c3d3e3907f5b1aa7619bd54470d5ab3441513`; 46/9
 | snapshot | tactical | 0.4096 | 1.0000 | 3.8603 |
 
 Revised FEN real-corpus gains 3.39–9.28%, fixed sparse endgame 5.83–17.65%, seeded cached Polyglot all near/improved. One candidate guard remains: AMD7763 exact preallocated mixed4096 native snapshot batch .8142×, duplicate controls .9939/1.0161. Other nominal snapshot losses have highly unstable duplicate controls, as do unconfirmed cache-key tails. Runtime Board96 96-byte layout, 32-byte alignment, derived Copy/Clone and codec unchanged. Bounded same-source measurement-only tests: original comparative benchmark 12 ABBA/BAAB independent process blocks ×2 native runners [52410619670](https://github.com/forceply/gigachess-rs/actions/runs/52410619670), separate fixed cache-line placement/explicit Standard input/byte-key+ownership diagnostic 6 ABBA/BAAB blocks ×2 native runners [52410744915](https://github.com/forceply/gigachess-rs/actions/runs/52410744915). Keep full actual selected-source downstream matrix staged pending final guard disposition; no qualification waiver.
+
+## Snapshot residual disposition: ACCEPT for downstream qualification (not release)
+
+Both measurement-only workflows completed 2/2 green on exact unchanged native source bb1817a7f9c9c399746c98cd7e95e123987b037a. Original comparative benchmark unchanged [52410619670](https://github.com/forceply/gigachess-rs/actions/runs/52410619670): 12 ABBA/BAAB blocks per allocation, each 4 fresh process executions. Separately fixed placement [52410744915](https://github.com/forceply/gigachess-rs/actions/runs/52410744915) 6 blocks per allocation with safe owned 64-byte aligned heaps, native 96-byte Board stride, source/destination 0/32 cache-line offsets, explicit known Standard FENs, copied complete Board96 bytes and keys, independent ownership after destination mutation. No runtime source change; raw ratios independently recomputed from all TSVs.
+
+### native-snapshot-control-070-ubuntu-latest-native-a (Model name:                              AMD EPYC 9V45 96-Core Processor)
+
+SHA-256 `561f76331fbc19ce8eec07bf42140a6f75316ac19c148cfbfa74b21373e3e987`.
+
+| case | median ratio | range | median A/A | median B/B | stable >6% losses | identity |
+|---|---:|---|---:|---:|---:|---|
+| hot32 | 1.00036 | 0.9202–1.0358 | 0.9865 | 0.9884 | 0 | original peer fixture |
+| mixed4096 | 1.02920 | 0.8208–1.2073 | 1.0237 | 0.9836 | 0 | original peer fixture |
+
+### native-snapshot-control-070-ubuntu-latest-native-b (Model name:                              Intel(R) Xeon(R) 6973P-C)
+
+SHA-256 `d116aa7f6db1100729465ae0e2eb2ce781007bb1c7ba4cb37ce487a98466ba0d`.
+
+| case | median ratio | range | median A/A | median B/B | stable >6% losses | identity |
+|---|---:|---|---:|---:|---:|---|
+| hot32 | 1.00015 | 0.9828–1.0178 | 1.0007 | 1.0002 | 0 | original peer fixture |
+| mixed4096 | 0.99842 | 0.9973–1.0231 | 1.0001 | 0.9998 | 0 | original peer fixture |
+
+### native-snapshot-placed-070-ubuntu-latest-native-a (Model name:                              AMD EPYC 9V74 80-Core Processor)
+
+SHA-256 `60c1abea1473a12815d158cff4d22e04d4ef326c36e705fccaa337beb1a24887`.
+
+| case | median ratio | range | median A/A | median B/B | stable >6% losses | identity |
+|---|---:|---|---:|---:|---:|---|
+| hot32-00 | 1.00001 | 0.9969–1.0015 | 1.0003 | 1.0006 | 0 | ['0', '0', 'bd75c514917d4626'] |
+| hot32-01 | 0.99979 | 0.9983–1.0011 | 1.0008 | 1.0011 | 0 | ['0', '32', 'bd75c514917d4626'] |
+| hot32-10 | 1.00010 | 0.9982–1.0006 | 0.9997 | 0.9997 | 0 | ['32', '0', 'bd75c514917d4626'] |
+| hot32-11 | 0.99945 | 0.9919–1.0002 | 0.9997 | 0.9996 | 0 | ['32', '32', 'bd75c514917d4626'] |
+| mixed4096-00 | 1.00221 | 0.9924–1.0140 | 1.0021 | 1.0188 | 0 | ['0', '0', '296c52c80182fd2d'] |
+| mixed4096-01 | 0.97110 | 0.8051–1.0454 | 0.9705 | 1.0412 | 0 | ['0', '32', '296c52c80182fd2d'] |
+| mixed4096-10 | 1.00421 | 0.9906–1.0126 | 1.0023 | 1.0178 | 0 | ['32', '0', '296c52c80182fd2d'] |
+| mixed4096-11 | 1.00383 | 0.9935–1.0111 | 1.0064 | 1.0175 | 0 | ['32', '32', '296c52c80182fd2d'] |
+
+### native-snapshot-placed-070-ubuntu-latest-native-b (Model name:                              AMD EPYC 7763 64-Core Processor)
+
+SHA-256 `58b3f6eccc0ffe6cf2ea4e3772508ffe21f98f2782352808d4d5ee9a5cb1f9a6`.
+
+| case | median ratio | range | median A/A | median B/B | stable >6% losses | identity |
+|---|---:|---|---:|---:|---:|---|
+| hot32-00 | 1.00029 | 0.9990–1.0014 | 1.0009 | 1.0003 | 0 | ['0', '0', 'bd75c514917d4626'] |
+| hot32-01 | 0.99918 | 0.9312–1.0512 | 0.9998 | 1.0003 | 0 | ['0', '32', 'bd75c514917d4626'] |
+| hot32-10 | 0.99996 | 0.9990–1.0011 | 1.0008 | 1.0002 | 0 | ['32', '0', 'bd75c514917d4626'] |
+| hot32-11 | 1.00039 | 0.9977–1.0017 | 1.0003 | 0.9996 | 0 | ['32', '32', 'bd75c514917d4626'] |
+| mixed4096-00 | 0.99633 | 0.9895–1.0327 | 0.9998 | 1.0135 | 0 | ['0', '0', '296c52c80182fd2d'] |
+| mixed4096-01 | 0.99575 | 0.9840–1.0407 | 0.9931 | 1.0218 | 0 | ['0', '32', '296c52c80182fd2d'] |
+| mixed4096-10 | 1.00048 | 0.9859–1.0276 | 1.0034 | 1.0133 | 0 | ['32', '0', '296c52c80182fd2d'] |
+| mixed4096-11 | 0.99975 | 0.9922–1.0297 | 1.0003 | 1.0135 | 0 | ['32', '32', '296c52c80182fd2d'] |
+
+No stable material losses in any of 48 original snapshot case-blocks or 96 controlled placement case-blocks; the original AMD7763 .8142× mixed batch loss did not reproduce, including on another AMD7763 with each controlled offset .99575–1.00048×. Exact ownership, Board96 native size/alignment and semantic digest passed. Variable allocation/measurement effects remain visible and are not concealed. The data support advancing this exact revised source, not asserting any snapshot speedup.
+
+Selected-source full actual driver qualification [52411144176](https://github.com/forceply/gigachess-rs/actions/runs/52411144176), workflow-only commit `4997b45230a3d496c1113a323889b9c6105236aa`; remaining platform lanes portable x64, PEXT, Windows/macOS [52411272145](https://github.com/forceply/gigachess-rs/actions/runs/52411272145); strict migrated pinned PgnVault100k [52411272239](https://github.com/forceply/gigachess-rs/actions/runs/52411272239); nonpublishing package deterministic rehearsal and Rust1.88 external consumer [52411272267](https://github.com/forceply/gigachess-rs/actions/runs/52411272267), workflow-only commit `df2c6e1a9728a4a3a15a3db5d21fbe865a00f4c8`, exact same source tree. No release or owner waiver.
