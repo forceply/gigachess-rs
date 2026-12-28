@@ -1,0 +1,92 @@
+name: Native 0.7 fixed cache-line placement snapshot diagnostic
+on:
+  push:
+    branches: [feat/qualify-native-performance-070-snapshot-placed]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, mode: native-a, flags: '-C target-cpu=native', features: 'candidate-api'}
+          - {os: ubuntu-latest, mode: native-b, flags: '-C target-cpu=native', features: 'candidate-api'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: ${{ matrix.flags }}
+      BENCH_MS: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+            benchmarks/competitive/src
+            benchmarks/competitive/data
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Immutable release source and runner fingerprints
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/candidate.txt
+          rustc -vV > evidence/environment.txt
+          uname -a >> evidence/environment.txt
+          (lscpu || sysctl -a | grep -E 'hw.(model|machine|ncpu|memsize)|machdep.cpu') >> evidence/environment.txt 2>/dev/null || true
+          echo 'mode=${{ matrix.mode }} flags=${{ matrix.flags }} features=${{ matrix.features }}' >> evidence/environment.txt
+          python -c 'import hashlib,pathlib; p=pathlib.Path("benchmarks/competitive/data/lichess-2013-01-first300.uci"); assert hashlib.sha256(p.read_bytes()).hexdigest()=="8c286bb3ce9432389232d2ac8669e69a5a189b42f23a453f4194fd98b4548e40"'
+          curl -fL https://static.crates.io/crates/gigachess/gigachess-0.6.0.crate -o evidence/baseline.crate
+          python -c 'import hashlib,pathlib,tarfile; p=pathlib.Path("evidence/baseline.crate"); assert hashlib.sha256(p.read_bytes()).hexdigest()=="3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77"; tarfile.open(p).extractall("published", filter="data")'
+          diff -rq src published/gigachess-0.6.0/src > evidence/source-diff.txt || true
+          rm evidence/baseline.crate
+      - name: Build same harness against candidate and published baseline
+        run: |
+          cp -r benchmarks/competitive published/gigachess-0.6.0/competitive
+          sed -i.bak 's@path = "../.."@path = ".."@' published/gigachess-0.6.0/competitive/Cargo.toml
+          rm published/gigachess-0.6.0/competitive/Cargo.toml.bak
+          cargo build --locked --release --bin snapshot_placed --manifest-path benchmarks/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/candidate
+          cargo build --locked --release --bin snapshot_placed --manifest-path published/gigachess-0.6.0/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/baseline
+      - name: Unchanged source and fixed cache-line placement, six fresh ABBA/BAAB blocks
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:src)" = bb1817a7f9c9c399746c98cd7e95e123987b037a
+          diff -q src/board96.rs published/gigachess-0.6.0/src/board96.rs
+          for block in {1..6}; do
+            if (( block % 2 )); then order=(baseline:1 candidate:1 candidate:2 baseline:2); else order=(candidate:1 baseline:1 baseline:2 candidate:2); fi
+            for arm in "${order[@]}"; do
+              side=${arm%:*}; rep=${arm#*:}; exe="target/$side/release/snapshot_placed"
+              "$exe" > "evidence/block-$block-$side-$rep.tsv"
+            done
+          done
+          python3 - <<'PY'
+          import csv,json,statistics as st
+          def read(path):return {r['case']:r for r in csv.DictReader(open(path),delimiter='\t')}
+          cases=[]
+          arms={(k,s,r):read(f'evidence/block-{k}-{s}-{r}.tsv') for k in range(1,7) for s,r in [('baseline',1),('candidate',1),('candidate',2),('baseline',2)]}
+          labels=sorted(arms[(1,'baseline',1)]); assert len(labels)==8
+          for label in labels:
+              rows=[]; expected={}
+              for k in range(1,7):
+                  arm=[arms[(k,s,r)][label] for s,r in [('baseline',1),('candidate',1),('candidate',2),('baseline',2)]]
+                  ident={(x['src_mod64'],x['dst_mod64'],x['digest']) for x in arm}; assert len(ident)==1
+                  ident=ident.pop(); previous=expected.setdefault(label,ident); assert previous==ident
+                  a,b,b2,a2=[float(x['median_ns']) for x in arm]
+                  rows.append({'block':k,'published':[a,a2],'candidate':[b,b2],'ratio':st.median((a,a2))/st.median((b,b2)),'control':a/a2,'repeat':b/b2})
+              ratios=[r['ratio'] for r in rows]; cases.append({'case':label,'identity':ident,'blocks':rows,'median_ratio':st.median(ratios),'range':[min(ratios),max(ratios)],'stable_material_losses':[r for r in rows if r['ratio']<.94 and all(.96<x<1.04 for x in (r['control'],r['repeat']))]})
+          with open('evidence/snapshot-placed.json','w') as f:json.dump(cases,f,indent=2)
+          print([(c['case'],c['median_ratio'],len(c['stable_material_losses']),c['identity']) for c in cases])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-snapshot-placed-070-${{ matrix.os }}-${{ matrix.mode }}
+          path: evidence/
