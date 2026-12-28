@@ -527,6 +527,9 @@ impl Board {
             | (u8::from((p[4] | p[5]) & b != 0) << 2)
     }
 
+    /// Fast piece lookup for a square known to hold `color`'s piece (or empty).
+    /// Scans only 6 bitboards of that color — 2× faster than `piece_code_at`
+    /// for the `from` square and castling rook squares (hot make/unmake path).
     #[inline(always)]
     pub(crate) fn piece_code_at_color(&self, sq: u8, color: Color) -> u8 {
         #[allow(unreachable_code)]
