@@ -3990,15 +3990,8 @@ impl Board {
         if !self.is_pseudo_legal_with_code(mv, code) {
             return Err(IllegalMove);
         }
-        // Same independent hypothetical king-safety test as the full-cache
-        // checked entrypoint. Never consult stale checkers from fast replay.
-        if let Some(safe) = self.king_safe_hypothetical_role(mv, code % 6) {
-            return if safe {
-                Ok(self.make_move_fast_known(mv, code))
-            } else {
-                Err(IllegalMove)
-            };
-        }
+        // Reuse the exact mover already decoded by pseudo-legality. Keep
+        // the established post-transition fresh king-safety and undo contract.
         let undo = self.make_move_fast_known(mv, code);
         let mover = self.turn().other();
         if self.attackers_to(self.king_index(mover.index()), self.turn(), self.occupied()) != 0 {
