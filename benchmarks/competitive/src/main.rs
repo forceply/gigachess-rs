@@ -547,6 +547,42 @@ fn corpus(label: &str, real: Option<&str>) {
         );
         assert_eq!(g.zobrist(), g.zobrist_full());
     }
+    let fens: Vec<_> = gb.iter().map(Board::to_fen).collect();
+    for (pos, fen) in gb.iter().zip(&fens) {
+        // The corpus comes from standard games. Plain FEN alone cannot preserve
+        // explicit variant identity (e.g. one king moved while opponent retains
+        // castling rights). The authoritative variant entrypoint must reproduce
+        // every one of the 96 bytes; do not discard the variant flag.
+        assert_eq!(gigachess::fen::parse_fen_with_variant(fen,gigachess::Variant::Standard).unwrap().to_board96().unwrap(),pos.to_board96().unwrap(),"{fen}");
+        assert_eq!(shak(fen).zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,pos.zobrist());
+    }
+    row!("corpus_fen_parse_explicit_standard",label,positions,
+        "giga"=>||{for f in &fens{bb(gigachess::fen::parse_fen_with_variant(bb(f),gigachess::Variant::Standard).unwrap());}},
+        "shakmaty"=>||{for f in &fens{bb(shak(bb(f)));}},
+        "ultra"=>||{for f in &fens{bb(ultra::parse_fen(bb(f)).unwrap());}},
+        "cozy"=>||{for f in &fens{bb(C::from_fen(bb(f),false).unwrap());}});
+    // Real mainline SAN, exact positions and rendered text cross-checked
+    // against the public black-box reference. Setup outside timing.
+    let mut san_rows = Vec::new();
+    for game in &games {
+        let mut g = Board::startpos();
+        let mut s = S::default();
+        for (&gm, &sm) in game.0.iter().zip(&game.1) {
+            let text = shakmaty::san::SanPlus::from_move(s.clone(),sm).to_string();
+            assert_eq!(san::move_to_san(&g,gm).unwrap().as_str(), text);
+            assert_eq!(san::san_to_move(&g,&text),Some(gm));
+            san_rows.push((g,s.clone(),gm,sm,text));
+            g.make_move_unchecked(gm);
+            s.play_unchecked(sm);
+        }
+    }
+    assert_eq!(san_rows.len() as u64,plies);
+    row!("corpus_san_render",label,plies,
+        "giga"=>||{for (g,_,gm,_,_) in &san_rows {bb(san::move_to_san(bb(g),bb(*gm)).unwrap());}},
+        "shakmaty"=>||{for (_,s,_,sm,_) in &san_rows {bb(shakmaty::san::SanPlus::from_move(bb(s).clone(),bb(*sm)));}});
+    row!("corpus_san_parse",label,plies,
+        "giga"=>||{for (g,_,_,_,text) in &san_rows {bb(san::san_to_move(bb(g),bb(text)).unwrap());}},
+        "shakmaty"=>||{for (_,s,_,_,text) in &san_rows {bb(bb(text).parse::<shakmaty::san::SanPlus>().unwrap().san.to_move(bb(s)).unwrap());}});
     row!("polyglot_key",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("polyglot_recompute",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist_full());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("repetition_key",label,positions,"giga"=>||{for b in &gb{bb(b.repetition_key());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::Legal));}});
@@ -569,6 +605,19 @@ fn corpus(label: &str, real: Option<&str>) {
     row!("replay_polyglot_and_checkers_each_ply",label,plies,
         "giga_full"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.make_move_unchecked(m);bb((b.zobrist(),b.checkers_bb()));}bb(b);}},
         "shakmaty_full"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b.play_unchecked(m);bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal),b.checkers()));}bb(b);}});
+    // Native hashless checked lane: identical obligations on both GigaChess
+    // revisions. Verify every endpoint after explicit cache refresh outside timing.
+    for game in &games {
+        let mut full=Board::startpos(); let mut fast=full;
+        for &m in &game.0 {
+            full.play(m).unwrap(); fast.play_fast(m).unwrap();
+            let mut witness=fast; witness.refresh_caches().unwrap();
+            assert_eq!(witness.to_board96().unwrap(),full.to_board96().unwrap());
+        }
+    }
+    row!("replay_checked_hashless",label,plies,"giga"=>||{
+        for game in &games {let mut b=Board::startpos();for &m in &game.0{b.play_fast(bb(m)).unwrap();}bb(b);}
+    });
     row!("replay_checked_native",label,plies,"giga"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.play(m).unwrap();}bb(b);}},"shakmaty"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b=b.play(m).unwrap();}bb(b);}},"cozy"=>||{for x in &games{let mut b=C::default();for &m in &x.2{b.play(m);}bb(b);}},"chess"=>||{for x in &games{let mut b=J::default();for &m in &x.3{assert!(b.legal(m));b=b.make_move_new(m);}bb(b);}},"ultra"=>||{for x in &games{let mut b=U::startpos();for &m in &x.4{assert!(ultra_list(&b).as_slice().contains(&m));b.make_move(m);}bb(b);}},"ferrum"=>||{for x in &games{let mut b=F::startpos();for &m in &x.5{assert!(b.generate_moves().iter().any(|n|n==m));b=b.make_move_new(m);}bb(b);}});
 }
 
