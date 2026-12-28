@@ -291,3 +291,88 @@ Paired artifact SHA-256 `add15224a0385a0930fb86c5fa123eb921c6d7389fbac1b9add7c40
 | san_parse_all | tactical | 1.1175 | 0.9940 | 0.9851 |
 
 Both independent CPUs reproduce a stable sparse FEN endgame regression, Intel .867× and AMD .9144×, despite marked make/unmake gains on several cases. AMD native trusted real .6513× has less stable candidate repeats and cannot be attributed with high certainty, but provides no basis to promote the variant. No PEXT variant selection, no further screening; keep portable/ARM and existing PEXT fallback unchanged.
+
+## Revised FEN active-rights fast rejection calibration
+
+[52408867532](https://github.com/forceply/gigachess-rs/actions/runs/52408867532), `7bb04766afe500da81a54acd2f20998c32208ec5`, source tree `bb1817a7f9c9c399746c98cd7e95e123987b037a`. Three fresh allocations complete green and raw 484 rows/runner independently recomputed. Correctness suite and mirrored FEN parity unchanged. Restoring original no-castling early-out with only active-side geometry resolves the specific confirmed FEN and seeded cached Polyglot regressions.
+
+### Model name:                              Neoverse-N2
+
+SHA-256 `d1f0885703464f6d39e0fef8d0f5b384fe2cff63a7698ec537e9b179b246c773`; 58/97 nominal own-baseline wins, median 1.0023×; 86/95 nominal peer leads.
+
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0339 | 1.0007 | 1.0000 |
+| corpus_fen_parse_explicit_standard | seeded | 1.0392 | 0.9998 | 0.9999 |
+| fen_parse | endgame | 1.0583 | 1.0014 | 1.0011 |
+| fen_parse | kiwipete | 1.1062 | 1.0013 | 0.9870 |
+| fen_parse | middlegame | 1.1162 | 1.0006 | 0.9973 |
+| fen_parse | promotion | 1.1048 | 1.0025 | 0.9991 |
+| fen_parse | start | 1.1302 | 1.0006 | 1.0006 |
+| fen_parse | tactical | 1.1214 | 1.0007 | 0.9999 |
+| polyglot_key | lichess300 | 1.0205 | 0.9553 | 0.9547 |
+| polyglot_key | seeded | 1.0036 | 0.9979 | 0.9979 |
+| replay_checked_native | lichess300 | 1.0030 | 1.0026 | 1.0009 |
+| replay_checked_native | seeded | 1.0098 | 1.0072 | 0.9980 |
+| replay_trusted_native | lichess300 | 0.9995 | 1.0001 | 1.0016 |
+| replay_trusted_native | seeded | 1.0015 | 1.0005 | 0.9984 |
+
+### Model name:                              AMD EPYC 7763 64-Core Processor
+
+SHA-256 `47b7e7ef1d7c1368e6e06a7a207f1da3c54803b1a2a54c41dbe7037d8f500821`; 53/97 nominal own-baseline wins, median 1.0021×; 86/95 nominal peer leads.
+
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0928 | 0.9654 | 1.0130 |
+| corpus_fen_parse_explicit_standard | seeded | 1.1060 | 0.9671 | 1.0075 |
+| fen_parse | endgame | 1.0985 | 0.9948 | 1.0023 |
+| fen_parse | kiwipete | 1.1387 | 1.0022 | 0.9956 |
+| fen_parse | middlegame | 1.1398 | 0.9795 | 0.9850 |
+| fen_parse | promotion | 1.1255 | 0.9986 | 0.9987 |
+| fen_parse | start | 1.0899 | 0.9941 | 1.0035 |
+| fen_parse | tactical | 1.1096 | 1.0050 | 0.9754 |
+| polyglot_key | lichess300 | 0.8256 | 0.9996 | 0.7229 |
+| polyglot_key | seeded | 1.0165 | 1.0408 | 1.0109 |
+| polyglot_recompute | lichess300 | 0.8784 | 1.0029 | 1.2267 |
+| polyglot_recompute | seeded | 0.8547 | 0.9999 | 1.2768 |
+| repetition_key | lichess300 | 0.8917 | 0.9769 | 0.8264 |
+| replay_checked_native | lichess300 | 0.9562 | 1.0120 | 0.9828 |
+| replay_checked_native | seeded | 0.9526 | 1.0053 | 0.9726 |
+| replay_trusted_native | lichess300 | 1.0000 | 0.9901 | 1.0033 |
+| replay_trusted_native | seeded | 0.9910 | 0.9967 | 1.0210 |
+| snapshot | endgame | 0.6850 | 0.9984 | 0.5203 |
+| snapshot | kiwipete | 0.6865 | 0.9968 | 0.5208 |
+| snapshot | middlegame | 0.6816 | 1.0008 | 0.5179 |
+| snapshot | promotion | 0.6852 | 1.0000 | 0.5205 |
+| snapshot | start | 0.6846 | 0.9984 | 0.5250 |
+| snapshot | tactical | 0.6847 | 1.0000 | 0.5205 |
+| snapshot_batch | mixed4096 | 0.8142 | 0.9939 | 1.0161 |
+
+### Model name:                              AMD EPYC 9V74 80-Core Processor
+
+SHA-256 `1f28e7077f19055075d308138f8c3d3e3907f5b1aa7619bd54470d5ab3441513`; 46/97 nominal own-baseline wins, median 0.9995×; 89/95 nominal peer leads.
+
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0731 | 1.0018 | 1.0008 |
+| corpus_fen_parse_explicit_standard | seeded | 1.0829 | 0.9963 | 1.0048 |
+| fen_parse | endgame | 1.1765 | 0.9653 | 0.9908 |
+| fen_parse | kiwipete | 1.0794 | 0.9914 | 0.9288 |
+| fen_parse | middlegame | 1.1414 | 1.0103 | 0.9865 |
+| fen_parse | promotion | 1.2180 | 1.0023 | 0.9986 |
+| fen_parse | start | 1.1545 | 0.9910 | 0.9881 |
+| fen_parse | tactical | 1.1662 | 0.9652 | 1.0106 |
+| polyglot_key | lichess300 | 1.0096 | 1.0069 | 1.0154 |
+| polyglot_key | seeded | 1.0066 | 0.9958 | 0.9999 |
+| replay_checked_native | lichess300 | 1.0001 | 0.9955 | 0.9855 |
+| replay_checked_native | seeded | 0.9984 | 0.9969 | 1.0026 |
+| replay_trusted_native | lichess300 | 0.9710 | 0.9885 | 1.0101 |
+| replay_trusted_native | seeded | 0.9940 | 0.9991 | 1.0077 |
+| snapshot | endgame | 0.4298 | 0.9945 | 3.6664 |
+| snapshot | kiwipete | 0.4380 | 0.9982 | 3.5666 |
+| snapshot | middlegame | 0.4385 | 0.9973 | 3.5675 |
+| snapshot | promotion | 0.4346 | 1.0000 | 3.6066 |
+| snapshot | start | 0.4395 | 1.0027 | 3.5735 |
+| snapshot | tactical | 0.4096 | 1.0000 | 3.8603 |
+
+Revised FEN real-corpus gains 3.39–9.28%, fixed sparse endgame 5.83–17.65%, seeded cached Polyglot all near/improved. One candidate guard remains: AMD7763 exact preallocated mixed4096 native snapshot batch .8142×, duplicate controls .9939/1.0161. Other nominal snapshot losses have highly unstable duplicate controls, as do unconfirmed cache-key tails. Runtime Board96 96-byte layout, 32-byte alignment, derived Copy/Clone and codec unchanged. Bounded same-source measurement-only tests: original comparative benchmark 12 ABBA/BAAB independent process blocks ×2 native runners [52410619670](https://github.com/forceply/gigachess-rs/actions/runs/52410619670), separate fixed cache-line placement/explicit Standard input/byte-key+ownership diagnostic 6 ABBA/BAAB blocks ×2 native runners [52410744915](https://github.com/forceply/gigachess-rs/actions/runs/52410744915). Keep full actual selected-source downstream matrix staged pending final guard disposition; no qualification waiver.
