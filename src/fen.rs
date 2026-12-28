@@ -32,7 +32,11 @@ const FEN_PIECE: [u8; 256] = {
     codes
 };
 
-/// Parses a FEN string into a validated [`Board`] — `split_ascii_whitespace`
+/// Parses a FEN string into a validated [`Board`]. Implicit Chess960
+/// inference uses only nonstandard active castling geometry. Use
+/// [`parse_fen_with_variant`] to retain authoritative ruleset identity.
+///
+/// `split_ascii_whitespace`
 /// + `chars` direct (no `Vec` alloc) like `ultrachess` `144ns` path.
 pub fn parse_fen(fen: &str) -> Result<Board, FenError> {
     parse_fen_with_legality(fen, true)
