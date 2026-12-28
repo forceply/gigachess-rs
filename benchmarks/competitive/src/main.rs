@@ -547,6 +547,28 @@ fn corpus(label: &str, real: Option<&str>) {
         );
         assert_eq!(g.zobrist(), g.zobrist_full());
     }
+    // Real mainline SAN, exact positions and rendered text cross-checked
+    // against the public black-box reference. Setup outside timing.
+    let mut san_rows = Vec::new();
+    for game in &games {
+        let mut g = Board::startpos();
+        let mut s = S::default();
+        for (&gm, &sm) in game.0.iter().zip(&game.1) {
+            let text = shakmaty::san::SanPlus::from_move(s.clone(),sm).to_string();
+            assert_eq!(san::move_to_san(&g,gm).unwrap().as_str(), text);
+            assert_eq!(san::san_to_move(&g,&text),Some(gm));
+            san_rows.push((g,s.clone(),gm,sm,text));
+            g.make_move_unchecked(gm);
+            s.play_unchecked(sm);
+        }
+    }
+    assert_eq!(san_rows.len() as u64,plies);
+    row!("corpus_san_render",label,plies,
+        "giga"=>||{for (g,_,gm,_,_) in &san_rows {bb(san::move_to_san(bb(g),bb(*gm)).unwrap());}},
+        "shakmaty"=>||{for (_,s,_,sm,_) in &san_rows {bb(shakmaty::san::SanPlus::from_move(bb(s).clone(),bb(*sm)));}});
+    row!("corpus_san_parse",label,plies,
+        "giga"=>||{for (g,_,_,_,text) in &san_rows {bb(san::san_to_move(bb(g),bb(text)).unwrap());}},
+        "shakmaty"=>||{for (_,s,_,_,text) in &san_rows {bb(bb(text).parse::<shakmaty::san::SanPlus>().unwrap().san.to_move(bb(s)).unwrap());}});
     row!("polyglot_key",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("polyglot_recompute",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist_full());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("repetition_key",label,positions,"giga"=>||{for b in &gb{bb(b.repetition_key());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::Legal));}});
