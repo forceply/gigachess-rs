@@ -20,10 +20,10 @@ impl core::fmt::Display for FenError {
 }
 impl std::error::Error for FenError {}
 
-/// Piece codes use the same order as the board's occupancy and role planes.
+/// Interleaved Polyglot rows: black/white for each native role. The low\n/// bit is color and high bits are role; illegal bytes retain the sentinel.
 const FEN_PIECE: [u8; 256] = {
     let mut codes = [u8::MAX; 256];
-    let pieces = b"pnbrqkPNBRQK";
+    let pieces = b"pPnNbBrRqQkK";
     let mut i = 0;
     while i < pieces.len() {
         codes[pieces[i] as usize] = i as u8;
@@ -106,15 +106,17 @@ fn parse_fen_with_legality(fen: &str, require_reachable: bool) -> Result<Board, 
             return Err(FenError(format!("position {file},{rank} out of range")));
         }
 
-        let code = FEN_PIECE[b as usize];
-        if code == u8::MAX {
+        let row = FEN_PIECE[b as usize];
+        if row == u8::MAX {
             return Err(FenError(format!("bad piece char {}", b as char)));
         }
         let sq = (rank as u8) * 8 + file as u8;
-        board.put_piece_no_hash(sq, code);
+        let color = (row & 1) as usize;
+        let role = (row >> 1) as usize;
+        board.put_piece_planes_no_hash(sq, color, role);
         // Placement already has the exact piece and square; fold the key
         // now rather than rediscovering pieces from the completed board.
-        piece_hash ^= crate::zobrist::piece_key_indices((code / 6) as usize, (code % 6) as usize, sq);
+        piece_hash ^= crate::zobrist::piece_key_indices(color, role, sq);
         file += 1;
     }
     if rank != 0 || file != 8 {
