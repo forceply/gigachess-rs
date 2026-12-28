@@ -354,6 +354,7 @@ fn parse_strict_san_grammar_bytes(bytes: &[u8]) -> Result<(ParsedSan, Option<cha
 enum CandidateSet {
     Castle(Move),
     Normal {
+        role: Role,
         candidates: u64,
         to: Square,
         promotion: Option<Role>,
@@ -461,6 +462,7 @@ fn find_candidates(board: &Board, parsed: ParsedSan) -> Result<CandidateSet, San
                     return Err(SanError::Illegal);
                 }
                 return Ok(CandidateSet::Normal {
+                    role: Role::Pawn,
                     candidates,
                     to,
                     promotion,
@@ -499,6 +501,7 @@ fn find_candidates(board: &Board, parsed: ParsedSan) -> Result<CandidateSet, San
             }
 
             Ok(CandidateSet::Normal {
+                role,
                 candidates,
                 to,
                 promotion: None,
@@ -777,13 +780,17 @@ fn has_any_legal_evasion(board: &Board, checkers: u64) -> bool {
 
 /// Fast early-exit check/mate suffix detector (works even on hash/checkers-free `make_move_fast` boards).
 #[inline]
-fn check_mate_suffix_fast(board: &Board) -> Option<char> {
-    let turn = board.turn();
-    let checkers = board.attackers_to(
-        board.king_square(turn).index() as u8,
-        turn.other(),
-        board.occupied(),
-    );
+fn check_mate_suffix_fast<const FULL: bool>(board: &Board) -> Option<char> {
+    let checkers = if FULL {
+        board.checkers_bb()
+    } else {
+        let turn = board.turn();
+        board.attackers_to(
+            board.king_square(turn).index() as u8,
+            turn.other(),
+            board.occupied(),
+        )
+    };
     if checkers == 0 {
         return None;
     }
@@ -802,178 +809,39 @@ fn resolve_san_strict_and_play_impl<const MAINTAIN_CACHES: bool>(
 ) -> Result<ResolvedSan, SanError> {
     let (parsed, parsed_suffix) = parse_strict_san_grammar_bytes(token_bytes)?;
     let set = find_candidates(board, parsed)?;
-
     let needs_suffix_check = suffix_policy == SuffixPolicy::RequireExact
         || (suffix_policy == SuffixPolicy::ValidatePresent && parsed_suffix.is_some());
 
-    match set {
+    let (mv, undo) = match set {
         CandidateSet::Castle(mv) => {
-            if needs_suffix_check {
-                let undo = if MAINTAIN_CACHES {
-                    board.play(mv).map_err(|_| SanError::Illegal)?
-                } else {
-                    board.play_fast(mv).map_err(|_| SanError::Illegal)?
-                };
-                let actual = check_mate_suffix_fast(board);
-                if let Err(err) = validate_suffix(parsed_suffix, actual, suffix_policy) {
-                    if MAINTAIN_CACHES {
-                        board.unmake_move(mv, undo);
-                    } else {
-                        board.unmake_move_fast(mv, undo);
-                    }
-                    return Err(err);
-                }
-                Ok(ResolvedSan {
-                    mv,
-                    parsed_suffix,
-                    actual_suffix: actual,
-                })
-            } else {
-                if MAINTAIN_CACHES {
-                    board.play(mv).map_err(|_| SanError::Illegal)?;
-                } else {
-                    board.play_fast(mv).map_err(|_| SanError::Illegal)?;
-                }
-                Ok(ResolvedSan {
-                    mv,
-                    parsed_suffix,
-                    actual_suffix: None,
-                })
-            }
+            let undo = if MAINTAIN_CACHES { board.play(mv) } else { board.play_fast(mv) };
+            (mv, undo.map_err(|_| SanError::Illegal)?)
         }
-        CandidateSet::Normal {
-            candidates,
-            to,
-            promotion,
-            is_ep,
-        } => {
-            // Single-candidate fast path (~96% of all chess moves): skip redundant `is_legal`
-            // and `is_pseudo_legal` re-verification.
-            if (candidates & (candidates - 1)) == 0 {
-                let from_sq = Square::new(candidates.trailing_zeros() as u8);
-                let cand = Move::new(from_sq, to, promotion);
-                if is_ep {
-                    if needs_suffix_check {
-                        let undo = if MAINTAIN_CACHES {
-                            board.play(cand).map_err(|_| SanError::Illegal)?
-                        } else {
-                            board.play_fast(cand).map_err(|_| SanError::Illegal)?
-                        };
-                        let actual = check_mate_suffix_fast(board);
-                        if let Err(err) = validate_suffix(parsed_suffix, actual, suffix_policy) {
-                            if MAINTAIN_CACHES {
-                                board.unmake_move(cand, undo);
-                            } else {
-                                board.unmake_move_fast(cand, undo);
-                            }
-                            return Err(err);
-                        }
-                        return Ok(ResolvedSan {
-                            mv: cand,
-                            parsed_suffix,
-                            actual_suffix: actual,
-                        });
-                    }
-                    if MAINTAIN_CACHES {
-                        board.play(cand).map_err(|_| SanError::Illegal)?;
-                    } else {
-                        board.play_fast(cand).map_err(|_| SanError::Illegal)?;
-                    }
-                    return Ok(ResolvedSan {
-                        mv: cand,
-                        parsed_suffix,
-                        actual_suffix: None,
-                    });
-                }
-
-                let mover = board.turn();
-                let undo = if MAINTAIN_CACHES {
-                    board.make_move_unchecked(cand)
-                } else {
-                    board.make_move_fast(cand)
-                };
-                if board.attackers_to(
-                    board.king_square(mover).index() as u8,
-                    mover.other(),
-                    board.occupied(),
-                ) != 0
-                {
-                    if MAINTAIN_CACHES {
-                        board.unmake_move(cand, undo);
-                    } else {
-                        board.unmake_move_fast(cand, undo);
-                    }
-                    return Err(SanError::Illegal);
-                }
-                if needs_suffix_check {
-                    let actual = check_mate_suffix_fast(board);
-                    if let Err(err) = validate_suffix(parsed_suffix, actual, suffix_policy) {
-                        if MAINTAIN_CACHES {
-                            board.unmake_move(cand, undo);
-                        } else {
-                            board.unmake_move_fast(cand, undo);
-                        }
-                        return Err(err);
-                    }
-                    return Ok(ResolvedSan {
-                        mv: cand,
-                        parsed_suffix,
-                        actual_suffix: actual,
-                    });
-                }
-                return Ok(ResolvedSan {
-                    mv: cand,
-                    parsed_suffix,
-                    actual_suffix: None,
-                });
-            }
-
-            // Multi-candidate path (~4% of moves): filter by legality to detect ambiguity
-            // (including pinned-piece disambiguation), then apply without re-checking legality.
-            let mv = resolve_unique_legal_from_candidates(
-                board,
-                CandidateSet::Normal {
-                    candidates,
-                    to,
-                    promotion,
-                    is_ep,
-                },
-            )?;
-
-            if needs_suffix_check {
-                let undo = if MAINTAIN_CACHES {
-                    board.make_move_unchecked(mv)
-                } else {
-                    board.make_move_fast(mv)
-                };
-                let actual = check_mate_suffix_fast(board);
-                if let Err(err) = validate_suffix(parsed_suffix, actual, suffix_policy) {
-                    if MAINTAIN_CACHES {
-                        board.unmake_move(mv, undo);
-                    } else {
-                        board.unmake_move_fast(mv, undo);
-                    }
-                    return Err(err);
-                }
-                Ok(ResolvedSan {
-                    mv,
-                    parsed_suffix,
-                    actual_suffix: actual,
-                })
+        CandidateSet::Normal { role, candidates, to, promotion, is_ep } => {
+            let single = candidates.is_power_of_two();
+            let mv = if single {
+                Move::new(Square::new(candidates.trailing_zeros() as u8), to, promotion)
             } else {
-                if MAINTAIN_CACHES {
-                    board.make_move_unchecked(mv);
-                } else {
-                    board.make_move_fast(mv);
-                }
-                Ok(ResolvedSan {
-                    mv,
-                    parsed_suffix,
-                    actual_suffix: None,
-                })
-            }
+                resolve_unique_legal_from_candidates(board, set)?
+            };
+            let undo = if is_ep {
+                if MAINTAIN_CACHES { board.play(mv) } else { board.play_fast(mv) }
+            } else {
+                board.admit_san_candidate::<MAINTAIN_CACHES>(mv, role, single)
+            }.map_err(|_| SanError::Illegal)?;
+            (mv, undo)
         }
-    }
+    };
+    let actual_suffix = if needs_suffix_check {
+        let actual = check_mate_suffix_fast::<MAINTAIN_CACHES>(board);
+        if let Err(err) = validate_suffix(parsed_suffix, actual, suffix_policy) {
+            if MAINTAIN_CACHES { board.unmake_move(mv, undo); }
+            else { board.unmake_move_fast(mv, undo); }
+            return Err(err);
+        }
+        actual
+    } else { None };
+    Ok(ResolvedSan { mv, parsed_suffix, actual_suffix })
 }
 
 /// Resolve a strict Edwards 1994 SAN byte slice and advance `board` in-place while
