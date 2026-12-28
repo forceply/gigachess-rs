@@ -1,0 +1,39 @@
+name: Strict SAN upstream qualification
+on:
+  push:
+    branches: [feat/qualify-native-performance-070-san]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  strict-san:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Dedicated exact strict SAN and caches
+        run: cargo test --locked --release --test strict_san -- --nocapture
+      - name: Shared differential correctness and replay
+        run: cargo test --locked --release --all-features
+      - name: MSRV library boundary
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          cargo +1.88.0 check --locked --lib --all-features
