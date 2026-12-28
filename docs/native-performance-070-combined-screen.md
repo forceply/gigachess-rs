@@ -213,3 +213,81 @@ Experiment only compile-time x86_64+bmi2+pext multiple aligned slider path uses 
 
 No merge/tag/version bump/publication, no downstream production migration, no final release acceptance. Mac runner, exact final all-consumer performance, full package/MSRV and scope documentation are explicit remaining gates.
 
+
+## Final bounded PEXT screen disposition: REJECT
+
+[52408690329](https://github.com/forceply/gigachess-rs/actions/runs/52408690329) two independent x64 runners completed green. The exact control is the combined source `2cf713325b4adcc936e8278da3f34aa44f6f89d5`, not published0.6.0; candidate source tree `1216e9464fa0681def58990a1ba32cf534d3329e`, only compile-time PEXT multiple-aligned path changed. Recomputed all 484 matching rows per runner directly from four raw TSV arms and confirmed all summary ratios. All four arms on both CPU allocations have exact seeded 2,048 and Lichess 18,954 position/move-set/replay parity.
+
+### Model name:                              AMD EPYC 9V74 80-Core Processor
+
+Paired artifact SHA-256 `ae5350ee94a11c6417692162d4935ae6002a0351ace7d2c54708f0e814159736`; 56/97 nominal own-baseline wins, median 1.0008×.
+
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| apply_children_full | endgame | 0.9483 | 1.0175 | 1.0184 |
+| apply_children_full | kiwipete | 1.0929 | 1.0211 | 0.9961 |
+| apply_children_full | middlegame | 0.9735 | 1.0175 | 0.9920 |
+| apply_children_full | promotion | 1.0467 | 1.0130 | 1.0145 |
+| apply_children_full | start | 0.9904 | 1.0087 | 0.9997 |
+| apply_children_full | tactical | 1.0842 | 1.0084 | 0.9903 |
+| chess960_perft_d3 | 960_castle | 1.0619 | 0.9984 | 0.9988 |
+| fen_parse | endgame | 0.9144 | 0.9974 | 1.0026 |
+| make_unmake_full | endgame | 1.2734 | 1.0015 | 1.0039 |
+| make_unmake_full | kiwipete | 1.1169 | 1.0013 | 1.0103 |
+| make_unmake_full | middlegame | 1.1840 | 0.9994 | 1.0001 |
+| make_unmake_full | promotion | 1.1440 | 0.9999 | 1.0181 |
+| make_unmake_full | start | 0.9851 | 1.0026 | 1.0108 |
+| make_unmake_full | tactical | 1.0572 | 0.9981 | 1.0202 |
+| materialize | middlegame | 0.9345 | 1.0106 | 1.1520 |
+| perft_full_d3 | start | 1.0619 | 0.9910 | 0.9978 |
+| replay_checked_hashless | lichess300 | 1.0518 | 0.9511 | 0.9997 |
+| replay_checked_hashless | seeded | 1.0316 | 1.0025 | 0.9988 |
+| replay_checked_native | lichess300 | 1.0221 | 0.9444 | 0.9995 |
+| replay_checked_native | seeded | 1.0011 | 0.9989 | 0.9989 |
+| replay_trusted_native | lichess300 | 0.6513 | 0.9642 | 0.9284 |
+| replay_trusted_native | seeded | 0.9811 | 0.9764 | 0.9990 |
+
+### Model name:                              Intel(R) Xeon(R) 6975P-C
+
+Paired artifact SHA-256 `add15224a0385a0930fb86c5fa123eb921c6d7389fbac1b9add7c4098cbdbc07`; 72/97 nominal own-baseline wins, median 1.0044×.
+
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| apply_children_full | endgame | 1.0192 | 0.9912 | 1.0012 |
+| apply_children_full | kiwipete | 1.0207 | 1.0070 | 1.0013 |
+| apply_children_full | middlegame | 1.0131 | 1.0064 | 0.9903 |
+| apply_children_full | promotion | 1.0168 | 0.9927 | 0.9967 |
+| apply_children_full | start | 1.0221 | 0.9927 | 1.0026 |
+| apply_children_full | tactical | 1.0149 | 0.9890 | 0.9953 |
+| corpus_san_parse | seeded | 1.0773 | 0.9975 | 0.9911 |
+| fen_parse | endgame | 0.8670 | 0.9922 | 0.9985 |
+| fen_parse | kiwipete | 1.1020 | 0.9886 | 1.0001 |
+| fen_parse | promotion | 1.0670 | 0.9929 | 0.9957 |
+| fen_parse | start | 1.0649 | 0.9966 | 1.0014 |
+| fen_parse | tactical | 1.0606 | 0.9868 | 0.9837 |
+| make_unmake_full | endgame | 1.0064 | 0.9750 | 1.0078 |
+| make_unmake_full | kiwipete | 1.1155 | 0.9974 | 1.0051 |
+| make_unmake_full | middlegame | 1.1250 | 0.9858 | 0.9936 |
+| make_unmake_full | promotion | 0.9693 | 1.0002 | 0.9942 |
+| make_unmake_full | start | 1.0072 | 0.9821 | 1.0225 |
+| make_unmake_full | tactical | 1.0675 | 0.9928 | 1.0022 |
+| materialize | endgame | 0.8821 | 1.0132 | 1.2692 |
+| materialize | promotion | 0.8842 | 0.9727 | 1.2825 |
+| materialize | start | 0.9120 | 0.9965 | 1.2185 |
+| materialize | tactical | 0.9370 | 1.0044 | 1.1443 |
+| polyglot_key | lichess300 | 0.8269 | 1.0292 | 1.4170 |
+| polyglot_recompute | lichess300 | 1.0702 | 0.8734 | 1.0007 |
+| repetition_key | seeded | 1.3743 | 1.0029 | 0.9739 |
+| replay_checked_hashless | lichess300 | 1.0100 | 0.9936 | 0.9964 |
+| replay_checked_hashless | seeded | 1.0444 | 1.0004 | 0.9835 |
+| replay_checked_native | lichess300 | 1.0127 | 0.9986 | 0.9903 |
+| replay_checked_native | seeded | 1.0246 | 0.9796 | 0.9954 |
+| replay_trusted_native | lichess300 | 1.0427 | 0.9286 | 0.9936 |
+| replay_trusted_native | seeded | 0.9934 | 1.0037 | 0.9908 |
+| san_parse_all | endgame | 1.0615 | 0.9908 | 0.9934 |
+| san_parse_all | middlegame | 1.0891 | 0.9987 | 0.9867 |
+| san_parse_all | promotion | 1.0756 | 0.9882 | 0.9816 |
+| san_parse_all | start | 1.1101 | 0.9888 | 0.9992 |
+| san_parse_all | tactical | 1.1175 | 0.9940 | 0.9851 |
+
+Both independent CPUs reproduce a stable sparse FEN endgame regression, Intel .867× and AMD .9144×, despite marked make/unmake gains on several cases. AMD native trusted real .6513× has less stable candidate repeats and cannot be attributed with high certainty, but provides no basis to promote the variant. No PEXT variant selection, no further screening; keep portable/ARM and existing PEXT fallback unchanged.
