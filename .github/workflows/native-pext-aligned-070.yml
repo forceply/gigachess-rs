@@ -48,7 +48,7 @@ jobs:
           git merge-base --is-ancestor 2cf713325b4adcc936e8278da3f34aa44f6f89d5 HEAD
           grep -qw bmi2 /proc/cpuinfo
           mkdir -p published/gigachess-0.6.0
-          git archive 2cf713325b4adcc936e8278da3f34aa44f6f89d5 -- src build.rs Cargo.toml Cargo.lock LICENSE vendor | tar -x -C published/gigachess-0.6.0
+          git archive 2cf713325b4adcc936e8278da3f34aa44f6f89d5 -- src build.rs Cargo.toml Cargo.lock LICENSE vendor benches examples tests | tar -x -C published/gigachess-0.6.0
           echo 2cf713325b4adcc936e8278da3f34aa44f6f89d5 > evidence/control.txt
           diff -rq src published/gigachess-0.6.0/src > evidence/source-diff.txt || true
       - name: Build same harness against candidate and published baseline
