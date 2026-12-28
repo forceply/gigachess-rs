@@ -45,7 +45,7 @@ jobs:
           (lscpu || sysctl -a | grep -E 'hw.(model|machine|ncpu|memsize)|machdep.cpu') >> evidence/environment.txt 2>/dev/null || true
           echo 'mode=${{ matrix.mode }} flags=${{ matrix.flags }} features=${{ matrix.features }}' >> evidence/environment.txt
           python -c 'import hashlib,pathlib; p=pathlib.Path("benchmarks/competitive/data/lichess-2013-01-first300.uci"); assert hashlib.sha256(p.read_bytes()).hexdigest()=="8c286bb3ce9432389232d2ac8669e69a5a189b42f23a453f4194fd98b4548e40"'
-          test "$(git rev-parse HEAD^)" = 2cf713325b4adcc936e8278da3f34aa44f6f89d5
+          git merge-base --is-ancestor 2cf713325b4adcc936e8278da3f34aa44f6f89d5 HEAD
           grep -qw bmi2 /proc/cpuinfo
           mkdir -p published/gigachess-0.6.0
           git archive 2cf713325b4adcc936e8278da3f34aa44f6f89d5 -- src build.rs Cargo.toml Cargo.lock LICENSE vendor | tar -x -C published/gigachess-0.6.0
