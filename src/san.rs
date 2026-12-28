@@ -11,7 +11,7 @@ use crate::bitboard::{bit, pop_lsb, KING_ATT, KNIGHT_ATT, PAWN_ATT};
 use crate::board::Board;
 use crate::moves::Move;
 use crate::types::{Color, Role, Square};
-use arrayvec::{ArrayString, ArrayVec};
+use arrayvec::ArrayString;
 
 /// Maximum rendered SAN length (longest: "Qh4xe1=Q+" style strings).
 pub type San = ArrayString<12>;
@@ -107,17 +107,9 @@ pub fn move_to_san_body(board: &Board, mv: Move) -> Option<San> {
             // Disambiguation via the `attacks_from_target` pre-filter, then a
             // direct question per candidate (ultrachess `san.rs:1` 1.43µs/48).
             //
-            // The pre-filter is exact pseudo-legality for the roles that reach
-            // here: a knight or king cannot be blocked, and a slider on the set
-            // has an unobstructed ray to `to` (the ray stops at the first
-            // blocker, so a piece behind one is correctly excluded). A pawn is
-            // disambiguated by its file and never gets here. So legality is the
-            // one remaining question, and asking it per candidate is cheaper
-            // than generating every legal move in the position to reach the same
-            // answer: one stack copy, one `make_move_unchecked`, one
-            // king-safety query and one `unmake_move` — the same
-            // make/unmake the movegen performed, for each of at most eight
-            // squares instead of all thirty-five.
+            // Geometry identifies only alternative origins that could reach
+            // the target. Use the native legality predicate and origin masks,
+            // rather than materializing a list and making/unmaking copies.
             let same_bb = board.piece_bb(piece.color, piece.role);
             let attackers_bb = {
                 let occ = board.occupied();
@@ -132,40 +124,17 @@ pub fn move_to_san_body(board: &Board, mv: Move) -> Option<San> {
                 att & same_bb & !bit(from.0)
             };
             if attackers_bb != 0 {
-                // The mover, read from the caller's board: a candidate's
-                // legality is about *its* king, attacked by the side that moves
-                // next, and both values have to be taken before the candidate is
-                // made. That is what the `debug_assert` above spells out — a
-                // friendly piece on the king's own file defends it, so asking
-                // the wrong question drops hints the notation requires.
-                let us = board.turn();
-                let mut others: ArrayVec<Square, 8> = ArrayVec::new();
+                let mut others = 0u64;
                 let mut candidates = attackers_bb;
                 while candidates != 0 {
                     let sq = Square::new(pop_lsb(&mut candidates));
-                    let cm = Move::new(sq, to, mv.promotion());
-                    let mut tmp = *board;
-                    let legal = if cfg!(all()) {
-                        tmp.make_move_fast(cm);
-                        tmp.attackers_to(tmp.king_square(us).0, us.other(), tmp.occupied()) == 0
-                    } else {
-                        let undo = tmp.make_move_unchecked(cm);
-                        let legal =
-                            tmp.attackers_to(tmp.king_square(us).0, us.other(), tmp.occupied())
-                                == 0;
-                        tmp.unmake_move(cm, undo);
-                        legal
-                    };
-                    if legal {
-                        others.push(sq);
-                        if others.len() >= 8 {
-                            break;
-                        }
+                    if board.is_legal(Move::new(sq, to, mv.promotion())) {
+                        others |= bit(sq.0);
                     }
                 }
-                if !others.is_empty() {
-                    let same_file = others.iter().any(|s| s.file() == from.file());
-                    let same_rank = others.iter().any(|s| s.rank() == from.rank());
+                if others != 0 {
+                    let same_file = others & crate::types::FILE_BB[from.file() as usize] != 0;
+                    let same_rank = others & crate::types::RANK_BB[from.rank() as usize] != 0;
                     if !same_file {
                         out.push((b'a' + from.file()) as char);
                     } else if !same_rank {
@@ -224,22 +193,15 @@ pub fn check_mate_suffix(after: &Board) -> Option<char> {
 }
 
 /// [`check_mate_suffix`] for a move that has not been made yet: makes it on a
-/// copy — `make`/`unmake`, not `clone`, gigachess's deliberate make+unmake
-/// tradeoff — reads the suffix, unmakes.
+/// private copy maintaining only the checkers cache needed for SAN output.
 #[inline(always)]
 fn check_mate_suffix_after_make(board: &Board, mv: Move) -> Option<char> {
     if board.definitely_no_check(mv) {
         return None;
     }
     let mut tmp = *board;
-    if cfg!(all()) {
-        tmp.make_move_perft(mv);
-        return check_mate_suffix(&tmp);
-    }
-    let undo = tmp.make_move_unchecked(mv);
-    let suffix = check_mate_suffix(&tmp);
-    tmp.unmake_move(mv, undo);
-    suffix
+    tmp.make_move_checkered(mv);
+    check_mate_suffix(&tmp)
 }
 
 /// Parses a SAN token against `board` and returns the legal move it denotes.
@@ -354,11 +316,12 @@ pub fn san_to_move(board: &Board, san: &str) -> Option<Move> {
     // "h4" in Qh4e1, "e" in exd5). 'x' is ignored.
     let mut hint_file: Option<u8> = None;
     let mut hint_rank: Option<u8> = None;
+    let mut capture_hint = false;
     for &c in prefix {
         match c {
             b'a'..=b'h' => hint_file = Some(c - b'a'),
             b'1'..=b'8' => hint_rank = Some(c - b'1'),
-            b'x' | b'X' => {}
+            b'x' | b'X' => capture_hint = true,
             _ => return None,
         }
     }
@@ -375,9 +338,9 @@ pub fn san_to_move(board: &Board, san: &str) -> Option<Move> {
         Role::Queen => attacks::queen_attacks(to.0, occ) & piece_bb,
         Role::King => KING_ATT[to.index()] & piece_bb,
         Role::Pawn => {
-            let is_cap = board.piece_at(to).is_some()
+            let is_cap = occ & bit(to.0) != 0
                 || board.en_passant() == Some(to)
-                || prefix.iter().any(|&c| c == b'x' || c == b'X')
+                || capture_hint
                 || (hint_file.is_some() && hint_file != Some(to.file()));
             if is_cap {
                 PAWN_ATT[them.index()][to.index()] & piece_bb
