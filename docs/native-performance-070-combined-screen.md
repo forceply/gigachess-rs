@@ -1,0 +1,215 @@
+# Native 0.7 combined screen and actual consumer evidence (not release acceptance)
+
+Immutable source `2cf713325b4adcc936e8278da3f34aa44f6f89d5`; published control gigachess 0.6.0 archive SHA-256 `3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77`. The native full matrix [52405357347](https://github.com/forceply/gigachess-rs/actions/runs/52405357347) completed 5/6 configurations; macOS canceled before allocation, **not a pass or waiver**. Candidate contains strict SAN API (own MIT PgnVault), FEN active-right correction and direct Polyglot row decoding. All 5 executed complete correctness and benchmark runs passed; execution success does not establish performance acceptance.
+
+## Paired performance and explicit remaining losses
+
+Ratios >1 mean GigaChess faster. A1/A2 and B1/B2 near 1 are duplicate-arm stability checks, not statistical confidence intervals. Same runner only; different CPU classes are never compared directly. Every raw row retained in workflow artifacts. A nominal >6% own-baseline loss with both duplicate controls within ±4% is a guard investigation, not accepted. Native peer counts are the actual 95 timed same-operation rows per platform; the prior baseline run used 89 due to harness scope evolution, so counts are not combined.
+
+### native-combined-070-ubuntu-24.04-arm-native
+
+- CPU: Neoverse-N2. Own-baseline median 1.0017×; 63/97 nominal wins. Peer wins: **87/95**.
+- Paired JSON SHA-256 `81e9d2ec0629449d81b0d02ce47049e725f8b08fe40df3691fe319cc27989974`; peer JSON `f50370214573c08fc7e9fce09b1b229524063d8a8a38c0e4e34d49252dd14c1e`.
+- Real corpus corpus_fen_parse_explicit_standard: 1.0326×; duplicate controls 0.9993/0.9979.
+- Real corpus corpus_san_parse: 1.0080×; duplicate controls 0.9954/1.0056.
+- Real corpus corpus_san_render: 1.0022×; duplicate controls 1.0062/1.0079.
+- Real corpus replay_checked_hashless: 1.0103×; duplicate controls 1.0016/1.0030.
+- Real corpus replay_checked_native: 1.0007×; duplicate controls 1.0027/1.0016.
+- Real corpus replay_trusted_native: 0.9992×; duplicate controls 1.0023/1.0013.
+- Cold first useful-call in fresh processes (inside-process ns, not process startup): GigaChess 14251 → 14107; best timed peer shakmaty 15503 ns. Board object sizes `giga=96 shakmaty=136 cozy=104 chess=104 ultra=248 ferrum=88`; not heap/RSS accounting.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| replay_trusted_native | lichess300 | shakmaty | 0.5585 |
+| replay_trusted_native | seeded | shakmaty | 0.6789 |
+| snapshot | endgame | ferrum | 0.9488 |
+| snapshot | kiwipete | ferrum | 0.9404 |
+| snapshot | middlegame | ferrum | 0.9424 |
+| snapshot | promotion | ferrum | 0.9473 |
+| snapshot | start | cozy | 0.9413 |
+| snapshot | tactical | ferrum | 0.9476 |
+
+All nominal own-baseline losses exceeding 6%:
+| operation | case | ratio | A1/A2 | B1/B2 | controls bounded ±4% |
+|---|---|---:|---:|---:|---|
+
+### native-combined-070-ubuntu-latest-native
+
+- CPU: Intel(R) Xeon(R) 6975P-C. Own-baseline median 1.0074×; 63/97 nominal wins. Peer wins: **93/95**.
+- Paired JSON SHA-256 `8a14e022f597ccfd69ec0ec310162a907162ddedc849267ec10f4de598086f00`; peer JSON `24f5cc7bd6a32ae53a094db3bf0a1b392d98a5f5bc60171f731ef79b276a6272`.
+- Real corpus corpus_fen_parse_explicit_standard: 1.0272×; duplicate controls 0.9867/0.9949.
+- Real corpus corpus_san_parse: 1.0208×; duplicate controls 1.0004/0.9990.
+- Real corpus corpus_san_render: 0.9895×; duplicate controls 0.9922/0.9975.
+- Real corpus replay_checked_hashless: 1.0253×; duplicate controls 0.9984/0.9969.
+- Real corpus replay_checked_native: 1.0187×; duplicate controls 1.0051/0.9894.
+- Real corpus replay_trusted_native: 1.0035×; duplicate controls 1.0003/0.9905.
+- Cold first useful-call in fresh processes (inside-process ns, not process startup): GigaChess 6518 → 8090; best timed peer shakmaty 8132 ns. Board object sizes `giga=96 shakmaty=136 cozy=104 chess=104 ultra=248 ferrum=88`; not heap/RSS accounting.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| replay_trusted_native | lichess300 | shakmaty | 0.6157 |
+| snapshot_batch | mixed4096 | ferrum | 0.8556 |
+
+All nominal own-baseline losses exceeding 6%:
+| operation | case | ratio | A1/A2 | B1/B2 | controls bounded ±4% |
+|---|---|---:|---:|---:|---|
+| fen_parse | endgame | 0.8125 | 0.9974 | 0.9997 | yes |
+| materialize | endgame | 0.8744 | 0.9973 | 0.7935 | no |
+| materialize | kiwipete | 0.9357 | 0.9980 | 0.8837 | no |
+| materialize | promotion | 0.8840 | 0.9933 | 0.7892 | no |
+| materialize | start | 0.8969 | 1.0100 | 0.8213 | no |
+| polyglot_key | seeded | 0.8353 | 1.0039 | 0.9776 | yes |
+
+### native-combined-070-ubuntu-latest-pext
+
+- CPU: INTEL(R) XEON(R) PLATINUM 8573C. Own-baseline median 1.0031×; 55/97 nominal wins. Peer wins: **94/95**.
+- Paired JSON SHA-256 `2ce6cd9d9b7f22fdf9f64a2ca36cf38a33dbb64b59dc03b845c43cdb31647fdd`; peer JSON `c6217b29b2d89a542fcf8f09cb0e3a7a42ba3a0a193b0119661a6172db68f6f6`.
+- Real corpus corpus_fen_parse_explicit_standard: 1.0543×; duplicate controls 1.0197/0.9805.
+- Real corpus corpus_san_parse: 0.9910×; duplicate controls 0.9698/1.0007.
+- Real corpus corpus_san_render: 1.0001×; duplicate controls 1.0066/1.0205.
+- Real corpus replay_checked_hashless: 1.0464×; duplicate controls 0.9877/0.9478.
+- Real corpus replay_checked_native: 1.0734×; duplicate controls 1.0047/0.9463.
+- Real corpus replay_trusted_native: 1.0296×; duplicate controls 1.0109/0.9521.
+- Cold first useful-call in fresh processes (inside-process ns, not process startup): GigaChess 8442 → 6424; best timed peer shakmaty 10126 ns. Board object sizes `giga=96 shakmaty=136 cozy=104 chess=104 ultra=248 ferrum=88`; not heap/RSS accounting.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| replay_trusted_native | lichess300 | shakmaty | 0.5997 |
+
+All nominal own-baseline losses exceeding 6%:
+| operation | case | ratio | A1/A2 | B1/B2 | controls bounded ±4% |
+|---|---|---:|---:|---:|---|
+| polyglot_key | seeded | 0.9082 | 1.0294 | 0.8900 | no |
+| startpos | start | 0.8539 | 0.9368 | 0.7749 | no |
+
+### native-combined-070-ubuntu-latest-portable
+
+- CPU: AMD EPYC 9V45 96-Core Processor. Own-baseline median 1.0009×; 53/97 nominal wins. Peer wins: **86/95**.
+- Paired JSON SHA-256 `96d35ec4aa2dbe365ab692bc0526cd4fef289b7e427ed0a85c7a3890cf55d5e2`; peer JSON `777ad0a85ce8012a3c27af8831056200a24e6dcb315b027782756ba6bd988a67`.
+- Real corpus corpus_fen_parse_explicit_standard: 1.0599×; duplicate controls 0.9709/1.0176.
+- Real corpus corpus_san_parse: 1.0640×; duplicate controls 1.2159/1.0813.
+- Real corpus corpus_san_render: 1.0133×; duplicate controls 0.9914/1.0140.
+- Real corpus replay_checked_hashless: 1.0006×; duplicate controls 1.0013/1.0049.
+- Real corpus replay_checked_native: 0.9827×; duplicate controls 1.0077/0.9661.
+- Real corpus replay_trusted_native: 1.0009×; duplicate controls 1.0182/1.0363.
+- Cold first useful-call in fresh processes (inside-process ns, not process startup): GigaChess 9379 → 10736; best timed peer shakmaty 11543 ns. Board object sizes `giga=96 shakmaty=136 cozy=104 chess=104 ultra=248 ferrum=88`; not heap/RSS accounting.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| corpus_count | lichess300 | ultra | 0.9654 |
+| corpus_fen_parse_explicit_standard | seeded | ultra | 0.9992 |
+| replay_trusted_native | lichess300 | shakmaty | 0.4363 |
+| replay_trusted_native | seeded | shakmaty | 0.9224 |
+| snapshot | kiwipete | ferrum | 0.9762 |
+| snapshot | middlegame | ferrum | 0.9995 |
+| snapshot | promotion | ferrum | 0.9881 |
+| snapshot | start | ferrum | 0.9975 |
+| snapshot_batch | hot32 | ferrum | 0.9792 |
+
+All nominal own-baseline losses exceeding 6%:
+| operation | case | ratio | A1/A2 | B1/B2 | controls bounded ±4% |
+|---|---|---:|---:|---:|---|
+| corpus_materialize | seeded | 0.9232 | 0.9320 | 0.8804 | no |
+| corpus_uci_sorted | seeded | 0.8536 | 1.0394 | 1.3791 | no |
+| perft_full_d3 | tactical | 0.8838 | 0.9969 | 1.2460 | no |
+| san_parse_all | kiwipete | 0.8179 | 0.9992 | 1.4476 | no |
+
+### native-combined-070-windows-latest-native
+
+- CPU: Windows runner, see exact environment.txt. Own-baseline median 1.0008×; 52/97 nominal wins. Peer wins: **88/95**.
+- Paired JSON SHA-256 `acef58f8a479bcb060032c686b5014182da67feb0301a952e2a5aef0cc916493`; peer JSON `5f72c8f186b701762e5fe6e315977cae24a3b2a09814e73549254fb6e969834e`.
+- Real corpus corpus_fen_parse_explicit_standard: 1.0787×; duplicate controls 1.0781/1.0136.
+- Real corpus corpus_san_parse: 1.0257×; duplicate controls 1.0024/0.9779.
+- Real corpus corpus_san_render: 1.0214×; duplicate controls 1.0320/0.9888.
+- Real corpus replay_checked_hashless: 1.1176×; duplicate controls 1.2182/0.9982.
+- Real corpus replay_checked_native: 1.3192×; duplicate controls 1.6709/0.9946.
+- Real corpus replay_trusted_native: 1.0078×; duplicate controls 1.0411/1.0077.
+- Cold first useful-call in fresh processes (inside-process ns, not process startup): GigaChess 21950 → 18300; best timed peer shakmaty 23900 ns. Board object sizes `giga=96 shakmaty=136 cozy=104 chess=104 ultra=248 ferrum=88`; not heap/RSS accounting.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| replay_checked_native | lichess300 | cozy | 0.9694 |
+| replay_trusted_native | lichess300 | shakmaty | 0.6103 |
+| snapshot | middlegame | ferrum | 0.9960 |
+| snapshot | promotion | ferrum | 0.9996 |
+| snapshot | start | chess | 0.9992 |
+| snapshot | tactical | chess | 0.9996 |
+| snapshot_batch | mixed4096 | ferrum | 0.9858 |
+
+All nominal own-baseline losses exceeding 6%:
+| operation | case | ratio | A1/A2 | B1/B2 | controls bounded ±4% |
+|---|---|---:|---:|---:|---|
+| count | kiwipete | 0.8870 | 0.9973 | 0.8304 | no |
+| polyglot_key | lichess300 | 0.9138 | 0.8185 | 1.4028 | no |
+| repetition_key | lichess300 | 0.8912 | 1.0168 | 0.8151 | no |
+| startpos | start | 0.8042 | 1.0058 | 1.4902 | no |
+
+**Aggregate nominal peer leads: 448/475 (94.3%).** Raw native trusted replay differs from full cached-state obligations; these measurements do not establish universal dominance. Remaining stable guard losses: x64 native sparse FEN endgame (~.812×) and seeded cached Polyglot (~.835×). Current provisional runtime rejected as release candidate. The FEN bug fix admitted a loop even with no castling rights; bounded correction `7bb04766afe500da81a54acd2f20998c32208ec5` restores guarded no-rights path, gating king geometry by active side only. Fresh 2× x64/ARM calibration [52408867532](https://github.com/forceply/gigachess-rs/actions/runs/52408867532), not waived.
+
+## Actual driver workload: broader hashless experiment (REJECT, not final combined)
+
+Source `8909e94c` / [52404373255](https://github.com/forceply/gigachess-rs/actions/runs/52404373255). All four executions completed and exact reported output equality verified. The disposable consumer is pinned PlyByte c1e48a94d69cf13ce845af015b51bbe142011088, with published ChessDB0.5.0, CBVault0.9.1, ScidVault0.3.0, PlyByte0.3.0 and PgnVault0.3.2. Candidate differs only in substituted GigaChess source and all unrelated lock entries asserted identical. No production file changed. Synthetic classic CBH and modern 2CBH each 100k records; actual real corpus 100k Lichess, 6,717,385 plies, exact mainline+Board96 SHA `29e24eb5f2edc337a8a397580a5a46bd54198a5cfbf9a0103bc16ca0da59a7f6`. Query totals, first25 IDs and opening counts exact, not whole annotation/metadata parity. PGN stream and all durable profile export bytes `5965e29756496146db5f29c69218b4e76ea1006b790fe808ed337a41ca5e2b7e`; resident export own contract `6d64512c9b984119fe933e69a476ff23a0cf007210d67a4a9b5f3640aa2fa240`. ABBA same runner, baseline-generated immutable inputs, fsync separate, process RSS raw receipts.
+
+### native-consumer-070-ubuntu-24.04-arm-real
+
+Artifact summary SHA-256 `830f95118bb68d8868043ff79cf028337402b4287cacffcafa098cb510c16084`.
+
+| case | stable timing cells >100μs | median ratio | worst stable | best stable |
+|---|---:|---:|---|---|
+| balanced | 7 | 0.997 | `/create_and_import_ns` 0.986× | `/measurements/queries/opening_e4/samples_ns` 0.998× |
+| compact | 13 | 1.003 | `/measurements/queries/white_elo_2500_and_e4/first_after_catalogue_ns` 1.000× | `/measurements/queries/e4/samples_ns` 1.022× |
+| extended | 11 | 1.005 | `/measurements/queries/opening_e4_prepared/preparation_ns` 0.994× | `/measurements/queries/opening_root_prepared/preparation_ns` 1.016× |
+| pgn-disk | 22 | 0.999 | `/measurements/queries/opening_e4_prepared/first_after_preparation_ns` 0.982× | `/index_build_ns` 1.041× |
+| pgn-resident | 13 | 1.003 | `/measurements/queries/opening_root_prepared/first_after_preparation_ns` 0.715× | `/measurements/queries/opening_root/samples_ns` 1.078× |
+| pgn-stream | 4 | 1.004 | `/stream_file_copy/write_flush_ns` 0.998× | `/measurements/read_and_digest_excluding_write_ns` 1.004× |
+| scidvault | 18 | 0.996 | `/measurements/queries/root/samples_ns` 0.989× | `/measurements/queries/opening_e4/first_after_catalogue_ns` 1.006× |
+
+### native-consumer-070-ubuntu-24.04-arm-synthetic
+
+Artifact summary SHA-256 `d057de3a88b427adc94a253e6ca980b045db83238f89f34e39b1e8fcd18293e3`.
+
+| case | stable timing cells >100μs | median ratio | worst stable | best stable |
+|---|---:|---:|---|---|
+| classic-cbvault | 21 | 1.014 | `/measurements/all_records_mainline_decode_ns` 0.971× | `/measurements/queries/e4/samples_ns` 1.037× |
+| classic-compare | 48 | 1.001 | `/results/0/arms/1/p95_ns` 0.966× | `/results/3/arms/0/p95_ns` 1.027× |
+| native-cbvault | 18 | 1.017 | `/open_ns` 0.956× | `/measurements/queries/opening_e4_prepared/preparation_ns` 1.039× |
+| native-compare | 50 | 1.004 | `/results/2/arms/0/samples_ns` 0.981× | `/results/1/arms/0/median_ns` 1.185× |
+
+### native-consumer-070-ubuntu-latest-real
+
+Artifact summary SHA-256 `2d7ab15499852c4be23794b3d76c165d5463371485cc8f817dfbf4341584e94c`.
+
+| case | stable timing cells >100μs | median ratio | worst stable | best stable |
+|---|---:|---:|---|---|
+| balanced | 9 | 0.993 | `/measurements/queries/white_elo_2500_and_e4/samples_ns` 0.962× | `/measurements/all_records_mainline_decode_ns` 1.020× |
+| compact | 10 | 1.003 | `/measurements/queries/opening_e4_prepared/preparation_ns` 0.992× | `/measurements/all_records_mainline_decode_ns` 1.029× |
+| extended | 9 | 0.998 | `/measurements/queries/white_elo_2500_and_e4/samples_ns` 0.935× | `/measurements/all_records_mainline_decode_ns` 1.009× |
+| pgn-disk | 21 | 1.011 | `/open_ns` 0.995× | `/measurements/queries/white_elo_2500/first_after_catalogue_ns` 1.018× |
+| pgn-resident | 12 | 0.996 | `/measurements/queries/opening_e4_prepared/preparation_ns` 0.930× | `/measurements/queries/root/samples_ns` 1.006× |
+| pgn-stream | 4 | 1.002 | `/stream_file_copy/write_flush_ns` 1.000× | `/measurements/write_to_hash_sink_ns` 1.005× |
+| scidvault | 21 | 1.004 | `/measurements/queries/white_elo_2500/samples_ns` 0.863× | `/open_ns` 1.101× |
+
+### native-consumer-070-ubuntu-latest-synthetic
+
+Artifact summary SHA-256 `54be3614dcfde9a3fed61b726d593819488f169a8d1e50dd63ceb46525a58acf`.
+
+| case | stable timing cells >100μs | median ratio | worst stable | best stable |
+|---|---:|---:|---|---|
+| classic-cbvault | 20 | 0.981 | `/measurements/queries/white_elo_2500_and_e4/first_after_catalogue_ns` 0.901× | `/measurements/queries/opening_root_prepared/first_after_preparation_ns` 1.006× |
+| classic-compare | 27 | 1.001 | `/results/0/arms/1/median_ns` 0.944× | `/results/3/arms/0/samples_ns` 1.052× |
+| native-cbvault | 9 | 0.990 | `/measurements/queries/root/first_after_catalogue_ns` 0.919× | `/measurements/queries/opening_e4/first_after_catalogue_ns` 1.046× |
+| native-compare | 33 | 0.995 | `/results/1/arms/1/samples_ns` 0.977× | `/results/5/arms/0/samples_ns` 1.039× |
+
+Driver comparison corroborates rejecting broad hashless. Near-neutral overall actual performance; stable x64 classic dense e4 .919×, combined Elo/e4 .904×, real SCID white Elo .863×. No claim of performance gain after these regressions. Fresh exact final-selected-source driver workflow must be run after native guard candidate selection. The narrow hashless candidate likewise REJECT (four execution jobs green but stable x64 full endgame apply .857×, full make/unmake .860×, FEN endgame .802×, promotion perft .857×).
+
+## PEXT multiple-aligned-slider screen
+
+Experiment only compile-time x86_64+bmi2+pext multiple aligned slider path uses existing lookup, zero/one and all portable/ARM paths remain unchanged; dense arbitrary-occupancy coordinate oracle added. First two matrix failures were control archive setup only: absent explicit benchmark manifest target and then `scripts/own_magics.rs` required by own build.rs; candidate itself compiled both times. Corrected workflow-only revision `0075ccec9e046216bec90fe95aef846fb9f6a53d` retains exact runtime source tree `1216e9464fa0681def58990a1ba32cf534d3329e`. Retry [52408690329](https://github.com/forceply/gigachess-rs/actions/runs/52408690329) is the bounded final screen, no additional runtime tweaks or suppressed failures.
+
+No merge/tag/version bump/publication, no downstream production migration, no final release acceptance. Mac runner, exact final all-consumer performance, full package/MSRV and scope documentation are explicit remaining gates.
+
