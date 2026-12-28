@@ -3171,6 +3171,14 @@ impl Board {
             );
             return self.null_transition::<false, false>();
         }
+        let moved = self.piece_code_at_color(mv.from().0, self.turn());
+        self.make_move_fast_known(mv, moved)
+    }
+
+    /// The same hash/checkers-free transition, with a mover code already
+    /// obtained by a native admission path. No partial hash state changes.
+    #[inline(always)]
+    fn make_move_fast_known(&mut self, mv: Move, moved: u8) -> Undo {
         let mut undo = Undo {
             hash: 0,
             checkers: 0,
@@ -3186,8 +3194,6 @@ impl Board {
         let to = mv.to().0;
         let us = self.turn();
         let them = us.other();
-        let moved = self.piece_code_at_color(from, us);
-
         debug_assert_ne!(moved, EMPTY, "make_move_fast on empty square");
         let role = moved % 6;
         let is_pawn = role == Role::Pawn as u8;
@@ -4126,14 +4132,11 @@ impl Board {
             }
         }
         let code = (self.turn().index() * 6 + role.index()) as u8;
-        let undo = self.make_move_hinted::<FULL, FULL, true>(mv, code);
-        if !FULL {
-            // The existing hinted hashless kernel can update a partial piece
-            // hash. SAN's fast lane has the stronger make_move_fast obligation:
-            // leave both prior cached values untouched, including on rollback.
-            self.hash = undo.hash;
-            self.checkers = undo.checkers;
-        }
+        let undo = if FULL {
+            self.make_move_hinted::<true, true, true>(mv, code)
+        } else {
+            self.make_move_fast_known(mv, code)
+        };
         Ok(undo)
     }
 
