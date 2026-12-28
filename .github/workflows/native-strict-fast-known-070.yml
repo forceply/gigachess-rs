@@ -1,0 +1,133 @@
+name: Strict SAN fast-known native transition
+on:
+  push:
+    branches: [feat/qualify-native-performance-070-strict-fast-known]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  consumer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/pgnvault
+          ref: edce31c7878017239302be41d02a2b9857d62b5e
+          path: pgnvault-reference
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b065cabce38f21d718a5166f7499a367aacc62b6
+          path: giga-port
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Qualify exact pinned consumer and patch only GigaChess
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          git rev-parse HEAD > evidence/candidate.txt
+          git -C pgnvault-reference rev-parse HEAD > evidence/consumer.txt
+          rustc -vV > evidence/environment.txt
+          lscpu >> evidence/environment.txt
+          cp -a pgnvault-reference pgnvault-candidate
+          cp -a pgnvault-reference pgnvault-port
+          python3 scripts/qualify-pgnvault-strict-san.py pgnvault-port
+          root="$PWD"
+          (cd pgnvault-port && cfg="patch.crates-io.gigachess.path=\"$root/giga-port\"" && cargo update -p gigachess --config "$cfg" && cargo build --locked --release --config "$cfg" -p pgnvault-testkit --bin pgnvault_bench_cli)
+          python3 scripts/qualify-pgnvault-strict-san.py pgnvault-candidate
+          git -C pgnvault-candidate diff -- crates/pgnvault-core > evidence/disposable-consumer-source.patch
+          (cd pgnvault-reference && cargo build --locked --release -p pgnvault-testkit --bin pgnvault_bench_cli)
+          root="$PWD"; cd pgnvault-candidate
+          cfg="patch.crates-io.gigachess.path=\"$root\""
+          cargo update -p gigachess --config "$cfg"
+          git diff -- Cargo.lock > ../evidence/disposable-consumer-lock.patch
+          cargo tree --locked --config "$cfg" -i gigachess > ../evidence/single-engine.txt
+          cargo test --locked --release --config "$cfg" -p pgnvault-core -p pgnvault-testkit --test shared_interchange_contract --test publisher_dialect --test golden_corpus --test core_end_to_end --test native_writer_qualification > ../evidence/consumer-tests.txt 2>&1 || { cat ../evidence/consumer-tests.txt; exit 1; }
+          cargo build --locked --release --config "$cfg" -p pgnvault-testkit --bin pgnvault_bench_cli
+      - name: Verified 100k public real-game corpus
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zstd time
+          mkdir -p "$RUNNER_TEMP/corpus"
+          ARC="$RUNNER_TEMP/corpus/lichess_2013-01.pgn.zst"
+          PGN="$RUNNER_TEMP/corpus/lichess-100k.pgn"
+          curl -fsSL --retry 3 -o "$ARC" https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst
+          echo "aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635  $ARC" | sha256sum -c -
+          python3 - "$ARC" "$PGN" <<'PY'
+          import hashlib, subprocess, sys
+          arc,out=sys.argv[1:]; proc=subprocess.Popen(['zstd','-dc',arc], stdout=subprocess.PIPE)
+          n=0; buf=[]
+          with open(out,'wb') as f:
+              for line in proc.stdout:
+                  if line.startswith(b'[Event ') and buf:
+                      n+=1
+                      if n<=100000:f.write(b''.join(buf))
+                      buf=[]
+                  if not buf and not line.strip():continue
+                  buf.append(line)
+              if buf:
+                  n+=1
+                  if n<=100000:f.write(b''.join(buf))
+          assert proc.wait()==0 and n==121332
+          with open(out,'rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()=='ff6a03c8e83a3727babc5064979edbee395502b14347f37922e97dbf62f42e3a'
+          PY
+          echo "BENCH_CORPUS=$PGN" >> "$GITHUB_ENV"
+      - name: Interleaved paired real legal and compact replay, raw parity and RSS
+        run: |
+          python3 pgnvault-reference/scripts/qualify_replay_hotpath.py --corpus "$BENCH_CORPUS" --candidate "$PWD/pgnvault-candidate/target/release/pgnvault_bench_cli" --reference "published=$PWD/pgnvault-reference/target/release/pgnvault_bench_cli" --reference "fused=$PWD/pgnvault-port/target/release/pgnvault_bench_cli" --rounds 6 --modes legal replay-compact --output evidence/paired.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgnvault-strict-fast-known-${{ matrix.os }}
+          path: evidence/
+  strict-san:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Dedicated exact strict SAN and caches
+        run: cargo test --locked --release --test strict_san -- --nocapture
+      - name: Shared differential correctness and replay
+        run: cargo test --locked --release --all-features
+      - name: MSRV library boundary
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          cargo +1.88.0 check --locked --lib --all-features
