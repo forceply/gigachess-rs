@@ -1949,12 +1949,10 @@ impl Board {
         mv: Move,
         code: u8,
     ) -> Undo {
-        {
-            if self.turn() == Color::White {
-                return self.make_move_impl::<HASH, CHECKERS, HINT, 1, false>(mv, code, EMPTY);
-            }
-            return self.make_move_impl::<HASH, CHECKERS, HINT, 0, false>(mv, code, EMPTY);
-        }
+        // Preserve the identical transition and state obligations, but use
+        // the existing runtime-side form to reduce hot instruction footprint.
+        // Measured independently; no correctness or cache deferral.
+        self.make_move_impl::<HASH, CHECKERS, HINT, 2, false>(mv, code, EMPTY)
     }
 
     #[cfg_attr(debug_assertions, inline(never))]
