@@ -723,6 +723,7 @@ fn hypothetical_occupancy_matches_coordinate_oracle() {
         seed
     };
     for fen in [
+        "r2qk2r/8/2b3b1/8/R2Q3R/2B3B1/8/4K3 w - - 0 1",
         "4k3/8/8/8/8/8/8/R3K3 w Q - 0 1",
         "4k3/2b5/3r4/8/2Q5/8/8/4K3 w - - 0 1",
         "4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1",

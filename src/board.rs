@@ -880,11 +880,27 @@ impl Board {
             };
         }
         let mut result = leapers;
+        // Only the compile-time PEXT build uses its existing indexed table.
+        // No change to the zero/one-candidate path, portable or ARM geometry.
         if diagonal != 0 {
-            result |= attacks::hq_bishop(sq, occ) & diagonal;
+            #[cfg(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext"))]
+            {
+                result |= attacks::bishop_attacks(sq, occ) & diagonal;
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext")))]
+            {
+                result |= attacks::hq_bishop(sq, occ) & diagonal;
+            }
         }
         if straight != 0 {
-            result |= attacks::hq_rook(sq, occ) & straight;
+            #[cfg(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext"))]
+            {
+                result |= attacks::rook_attacks(sq, occ) & straight;
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext")))]
+            {
+                result |= attacks::hq_rook(sq, occ) & straight;
+            }
         }
         result
     }
@@ -3385,7 +3401,8 @@ impl Board {
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     pub(crate) fn independent_forward<const EVENT: bool>(
-        &mut self, mv: Move,
+        &mut self,
+        mv: Move,
     ) -> Option<crate::move_event::MoveEvent> {
         let side = self.turn();
         let from = mv.from();
@@ -3406,9 +3423,16 @@ impl Board {
     // or an occupied destination may be read. Board representation is unchanged.
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
-    pub(crate) fn independent_role_directory(&self) -> [Role;64] {
-        const ROLES: [Role;6] = [Role::Pawn,Role::Knight,Role::Bishop,Role::Rook,Role::Queen,Role::King];
-        let mut directory = [Role::Pawn;64];
+    pub(crate) fn independent_role_directory(&self) -> [Role; 64] {
+        const ROLES: [Role; 6] = [
+            Role::Pawn,
+            Role::Knight,
+            Role::Bishop,
+            Role::Rook,
+            Role::Queen,
+            Role::King,
+        ];
+        let mut directory = [Role::Pawn; 64];
         for (i, &plane) in self.roles.iter().enumerate().skip(1) {
             let mut bits = plane;
             while bits != 0 {
@@ -3420,56 +3444,83 @@ impl Board {
 
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
-    pub(crate) fn independent_directory_forward<const EVENT:bool>(
-        &mut self, mv:Move, directory:&mut [Role;64],
+    pub(crate) fn independent_directory_forward<const EVENT: bool>(
+        &mut self,
+        mv: Move,
+        directory: &mut [Role; 64],
     ) -> Option<crate::move_event::MoveEvent> {
-        use crate::move_event::{MoveEvent,MoveAction,CapturedPiece};
-        let side=self.turn();
-        let from=mv.from();
-        let to=mv.to();
-        let role=directory[from.index()];
-        let target=bit(to.0);
-        let enemy=self.occ[side.other().index()] & target;
-        if mv.word() >> 12 != 0 || self.occ[side.index()] & target != 0 ||
-            (role==Role::Pawn && from.file()!=to.file() && enemy==0) {
-            return self.independent_directory_exception::<EVENT>(mv,directory);
+        use crate::move_event::{CapturedPiece, MoveAction, MoveEvent};
+        let side = self.turn();
+        let from = mv.from();
+        let to = mv.to();
+        let role = directory[from.index()];
+        let target = bit(to.0);
+        let enemy = self.occ[side.other().index()] & target;
+        if mv.word() >> 12 != 0
+            || self.occ[side.index()] & target != 0
+            || (role == Role::Pawn && from.file() != to.file() && enemy == 0)
+        {
+            return self.independent_directory_exception::<EVENT>(mv, directory);
         }
-        let captured=if enemy!=0 {
-            let victim=directory[to.index()];
+        let captured = if enemy != 0 {
+            let victim = directory[to.index()];
             self.roles[victim.index()] &= !enemy;
             self.occ[side.other().index()] &= !enemy;
-            if EVENT {Some(CapturedPiece{square:to,piece:Piece::new(side.other(),victim)})}else{None}
-        }else{None};
-        directory[to.index()]=role;
-        self.update_ordinary_state(side,from,to,role.index(),enemy);
+            if EVENT {
+                Some(CapturedPiece {
+                    square: to,
+                    piece: Piece::new(side.other(), victim),
+                })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        directory[to.index()] = role;
+        self.update_ordinary_state(side, from, to, role.index(), enemy);
         if EVENT {
-            Some(MoveEvent{side,encoded:mv,action:MoveAction::Piece{
-                mover:Piece::new(side,role),from,to,resulting_role:role,captured,castle_rook:None}})
-        }else{None}
+            Some(MoveEvent {
+                side,
+                encoded: mv,
+                action: MoveAction::Piece {
+                    mover: Piece::new(side, role),
+                    from,
+                    to,
+                    resulting_role: role,
+                    captured,
+                    castle_rook: None,
+                },
+            })
+        } else {
+            None
+        }
     }
 
     #[cfg(feature = "replay-foundation")]
     #[cold]
     #[inline(never)]
-    fn independent_directory_exception<const EVENT:bool>(
-        &mut self,mv:Move,directory:&mut [Role;64],
-    )->Option<crate::move_event::MoveEvent>{
+    fn independent_directory_exception<const EVENT: bool>(
+        &mut self,
+        mv: Move,
+        directory: &mut [Role; 64],
+    ) -> Option<crate::move_event::MoveEvent> {
         // D11: only occupied cells have meaning. Update the resulting
         // destinations, including overlapping castling; vacated cells need
         // no write because certified moves cannot read them as occupants.
-        let from=mv.from();
-        let to=mv.to();
-        let castle=!mv.is_null() && self.occ[self.turn().index()] & bit(to.0)!=0;
-        let event=self.independent_exception::<EVENT>(mv);
+        let from = mv.from();
+        let to = mv.to();
+        let castle = !mv.is_null() && self.occ[self.turn().index()] & bit(to.0) != 0;
+        let event = self.independent_exception::<EVENT>(mv);
         if !mv.is_null() {
             if castle {
-                let kingside=to.file()>from.file();
-                let k=Square::from_coords(if kingside{6}else{2},from.rank());
-                let r=Square::from_coords(if kingside{5}else{3},from.rank());
-                directory[k.index()]=Role::King;
-                directory[r.index()]=Role::Rook;
-            }else{
-                directory[to.index()]=mv.promotion().unwrap_or(Role::Pawn);
+                let kingside = to.file() > from.file();
+                let k = Square::from_coords(if kingside { 6 } else { 2 }, from.rank());
+                let r = Square::from_coords(if kingside { 5 } else { 3 }, from.rank());
+                directory[k.index()] = Role::King;
+                directory[r.index()] = Role::Rook;
+            } else {
+                directory[to.index()] = mv.promotion().unwrap_or(Role::Pawn);
             }
         }
         event
@@ -3481,16 +3532,31 @@ impl Board {
     #[cold]
     #[inline(never)]
     fn independent_exception<const EVENT: bool>(
-        &mut self, mv: Move,
+        &mut self,
+        mv: Move,
     ) -> Option<crate::move_event::MoveEvent> {
         use crate::move_event::{CapturedPiece, MoveAction, MoveEvent, RookMove};
-        const ROLES: [Role; 6] = [Role::Pawn, Role::Knight, Role::Bishop,
-            Role::Rook, Role::Queen, Role::King];
+        const ROLES: [Role; 6] = [
+            Role::Pawn,
+            Role::Knight,
+            Role::Bishop,
+            Role::Rook,
+            Role::Queen,
+            Role::King,
+        ];
         let side = self.turn();
         let them = side.other();
         if mv.is_null() {
             self.null_transition::<false, false>();
-            return if EVENT { Some(MoveEvent { side, encoded: mv, action: MoveAction::Null }) } else { None };
+            return if EVENT {
+                Some(MoveEvent {
+                    side,
+                    encoded: mv,
+                    action: MoveAction::Null,
+                })
+            } else {
+                None
+            };
         }
         let from = mv.from();
         let encoded_to = mv.to();
@@ -3508,27 +3574,54 @@ impl Board {
             self.roles[Role::Rook.index()] ^= t ^ rb;
             self.occ[side.index()] ^= (f | t) ^ (kb | rb);
             self.set_king_index(side.index(), k.0);
-            self.set_castling(self.rights_raw() & self.castle_rights_after(Role::King as u8, side, from.0, encoded_to.0));
+            self.set_castling(
+                self.rights_raw()
+                    & self.castle_rights_after(Role::King as u8, side, from.0, encoded_to.0),
+            );
             self.ep = NO_EP;
             self.halfmove = self.halfmove.saturating_add(1);
             self.fullmove = self.fullmove.saturating_add((side == Color::Black) as u16);
             self.set_turn(them);
             return if EVENT {
-                Some(MoveEvent { side, encoded: mv, action: MoveAction::Piece {
-                    mover: Piece::new(side, Role::King), from, to: k,
-                    resulting_role: Role::King, captured: None,
-                    castle_rook: Some(RookMove { from: encoded_to, to: r }),
-                }})
-            } else { None };
+                Some(MoveEvent {
+                    side,
+                    encoded: mv,
+                    action: MoveAction::Piece {
+                        mover: Piece::new(side, Role::King),
+                        from,
+                        to: k,
+                        resulting_role: Role::King,
+                        captured: None,
+                        castle_rook: Some(RookMove {
+                            from: encoded_to,
+                            to: r,
+                        }),
+                    },
+                })
+            } else {
+                None
+            };
         }
         // Remaining certified exceptions are promotion or en passant. The
         // moving piece is necessarily a pawn; the EP victim is necessarily a pawn.
         let promo = mv.promotion();
         let (victim_sq, victim_role) = if promo.is_none() {
-            (Square(if side == Color::White { encoded_to.0 - 8 } else { encoded_to.0 + 8 }), Some(Role::Pawn))
+            (
+                Square(if side == Color::White {
+                    encoded_to.0 - 8
+                } else {
+                    encoded_to.0 + 8
+                }),
+                Some(Role::Pawn),
+            )
         } else if self.occ[them.index()] & t != 0 {
-            (encoded_to, Some(ROLES[self.certified_role_at::<true>(encoded_to.0, them)]))
-        } else { (encoded_to, None) };
+            (
+                encoded_to,
+                Some(ROLES[self.certified_role_at::<true>(encoded_to.0, them)]),
+            )
+        } else {
+            (encoded_to, None)
+        };
         let mut captured_mask = 0;
         if let Some(role) = victim_role {
             captured_mask = bit(victim_sq.0);
@@ -3541,23 +3634,44 @@ impl Board {
             self.roles[role.index()] |= t;
         }
         if EVENT {
-            Some(MoveEvent { side, encoded: mv, action: MoveAction::Piece {
-                mover: Piece::new(side, Role::Pawn), from, to: encoded_to,
-                resulting_role: promo.unwrap_or(Role::Pawn),
-                captured: victim_role.map(|role| CapturedPiece { square: victim_sq, piece: Piece::new(them, role) }),
-                castle_rook: None,
-            }})
-        } else { None }
+            Some(MoveEvent {
+                side,
+                encoded: mv,
+                action: MoveAction::Piece {
+                    mover: Piece::new(side, Role::Pawn),
+                    from,
+                    to: encoded_to,
+                    resulting_role: promo.unwrap_or(Role::Pawn),
+                    captured: victim_role.map(|role| CapturedPiece {
+                        square: victim_sq,
+                        piece: Piece::new(them, role),
+                    }),
+                    castle_rook: None,
+                },
+            })
+        } else {
+            None
+        }
     }
 
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     fn independent_ordinary<const EVENT: bool>(
-        &mut self, mv: Move, side: Color, role: usize, enemy: u64,
+        &mut self,
+        mv: Move,
+        side: Color,
+        role: usize,
+        enemy: u64,
     ) -> Option<crate::move_event::MoveEvent> {
         use crate::move_event::{CapturedPiece, MoveAction, MoveEvent};
-        const ROLES: [Role; 6] = [Role::Pawn, Role::Knight, Role::Bishop,
-            Role::Rook, Role::Queen, Role::King];
+        const ROLES: [Role; 6] = [
+            Role::Pawn,
+            Role::Knight,
+            Role::Bishop,
+            Role::Rook,
+            Role::Queen,
+            Role::King,
+        ];
         let from = mv.from();
         let to = mv.to();
         let them = side.other();
@@ -3566,22 +3680,39 @@ impl Board {
                 let victim = self.certified_role_at::<true>(to.0, them);
                 self.roles[victim] &= !enemy;
                 self.occ[them.index()] &= !enemy;
-                Some(CapturedPiece { square: to, piece: Piece::new(them, ROLES[victim]) })
+                Some(CapturedPiece {
+                    square: to,
+                    piece: Piece::new(them, ROLES[victim]),
+                })
             } else {
                 // D06B: clearing all six role planes avoids a victim lookup
                 // when no event is requested.
-                for plane in &mut self.roles { *plane &= !enemy; }
+                for plane in &mut self.roles {
+                    *plane &= !enemy;
+                }
                 self.occ[them.index()] &= !enemy;
                 None
             }
-        } else { None };
+        } else {
+            None
+        };
         self.update_ordinary_state(side, from, to, role, enemy);
         if EVENT {
-            Some(MoveEvent { side, encoded: mv, action: MoveAction::Piece {
-                mover: Piece::new(side, ROLES[role]), from, to,
-                resulting_role: ROLES[role], captured, castle_rook: None,
-            } })
-        } else { None }
+            Some(MoveEvent {
+                side,
+                encoded: mv,
+                action: MoveAction::Piece {
+                    mover: Piece::new(side, ROLES[role]),
+                    from,
+                    to,
+                    resulting_role: ROLES[role],
+                    captured,
+                    castle_rook: None,
+                },
+            })
+        } else {
+            None
+        }
     }
 
     // D08: a single requested destination needs only its alignment and
@@ -3590,24 +3721,34 @@ impl Board {
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     fn independent_ordinary_geometry(
-        &self, side: Color, from: Square, to: Square, role: usize,
-        occupied: u64, enemy: u64,
+        &self,
+        side: Color,
+        from: Square,
+        to: Square,
+        role: usize,
+        occupied: u64,
+        enemy: u64,
     ) -> bool {
         let f = from.index();
         let target = bit(to.0);
         if role == 0 {
-                let white = side == Color::White;
-                if to.rank() == if white {7} else {0} { return false; }
-                if from.file() != to.file() {
-                    return enemy != 0 && PAWN_ATT[side.index()][f] & target != 0;
-                }
-                if enemy != 0 { return false; }
-                let distance = to.0 as i16 - from.0 as i16;
-                let push = if white {8} else {-8};
-                distance == push || (distance == 2*push
-                    && from.rank() == if white {1} else {6}
-                    && occupied & bit((from.0 + to.0)/2) == 0)
-            } else {
+            let white = side == Color::White;
+            if to.rank() == if white { 7 } else { 0 } {
+                return false;
+            }
+            if from.file() != to.file() {
+                return enemy != 0 && PAWN_ATT[side.index()][f] & target != 0;
+            }
+            if enemy != 0 {
+                return false;
+            }
+            let distance = to.0 as i16 - from.0 as i16;
+            let push = if white { 8 } else { -8 };
+            distance == push
+                || (distance == 2 * push
+                    && from.rank() == if white { 1 } else { 6 }
+                    && occupied & bit((from.0 + to.0) / 2) == 0)
+        } else {
             const GEOMETRY: [[u8; 64]; 64] = {
                 let mut out = [[0u8; 64]; 64];
                 let mut f = 0;
@@ -3639,18 +3780,24 @@ impl Board {
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     fn independent_king_attacked(
-        &self, king: u8, side: Color, occupied: u64, removed: u64,
+        &self,
+        king: u8,
+        side: Color,
+        occupied: u64,
+        removed: u64,
     ) -> bool {
         let k = king as usize;
         let enemy = self.occ[side.other().index()] & !removed;
         let p = &self.roles;
-        if ((PAWN_ATT[side.index()][k] & p[0])
-            | (KNIGHT_ATT[k] & p[1])
-            | (KING_ATT[k] & p[5])) & enemy != 0 {
+        if ((PAWN_ATT[side.index()][k] & p[0]) | (KNIGHT_ATT[k] & p[1]) | (KING_ATT[k] & p[5]))
+            & enemy
+            != 0
+        {
             return true;
         }
         let mut candidates = (((p[2] | p[4]) & crate::bitboard::EMPTY_BISHOP_RAYS[k])
-            | ((p[3] | p[4]) & crate::bitboard::EMPTY_ROOK_RAYS[k])) & enemy;
+            | ((p[3] | p[4]) & crate::bitboard::EMPTY_ROOK_RAYS[k]))
+            & enemy;
         while candidates != 0 {
             let sq = pop_lsb(&mut candidates);
             if crate::bitboard::between_for_geometry(k, sq as usize) & occupied == 0 {
@@ -3665,7 +3812,8 @@ impl Board {
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     pub(crate) fn independent_checked<const EVENT: bool>(
-        &mut self, mv: Move,
+        &mut self,
+        mv: Move,
     ) -> Result<Option<crate::move_event::MoveEvent>, IllegalMove> {
         let side = self.turn();
         let from = mv.from();
@@ -3691,14 +3839,20 @@ impl Board {
         }
         // D06A: all exceptional geometry has already been excluded.
         // Reuse the known victim mask and avoid rediscovering EP/castling.
-        let king = if role == Role::King.index() { to.0 } else { self.king_index(side.index()) };
+        let king = if role == Role::King.index() {
+            to.0
+        } else {
+            self.king_index(side.index())
+        };
         let occupied = (before & !bit(from.0)) | bit(to.0);
         let attacked = if EVENT {
             self.independent_king_attacked(king, side, occupied, enemy)
         } else {
             self.attacked_except(king, side.other(), occupied, enemy)
         };
-        if attacked { return Err(IllegalMove); }
+        if attacked {
+            return Err(IllegalMove);
+        }
         Ok(self.independent_ordinary::<EVENT>(mv, side, role, enemy))
     }
 
@@ -3707,7 +3861,9 @@ impl Board {
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     pub(crate) fn independent_checked_directory<const EVENT: bool>(
-        &mut self, mv: Move, directory: &mut [Role;64],
+        &mut self,
+        mv: Move,
+        directory: &mut [Role; 64],
     ) -> Result<Option<crate::move_event::MoveEvent>, IllegalMove> {
         let side = self.turn();
         let from = mv.from();
@@ -3733,29 +3889,56 @@ impl Board {
         }
         // D06A: all exceptional geometry has already been excluded.
         // Reuse the known victim mask and avoid rediscovering EP/castling.
-        let king = if role == Role::King.index() { to.0 } else { self.king_index(side.index()) };
+        let king = if role == Role::King.index() {
+            to.0
+        } else {
+            self.king_index(side.index())
+        };
         let occupied = (before & !bit(from.0)) | bit(to.0);
         let attacked = if EVENT {
             self.independent_king_attacked(king, side, occupied, enemy)
         } else {
             self.attacked_except(king, side.other(), occupied, enemy)
         };
-        if attacked { return Err(IllegalMove); }
-        use crate::move_event::{MoveEvent,MoveAction,CapturedPiece};
-        let mover=directory[from.index()];
+        if attacked {
+            return Err(IllegalMove);
+        }
+        use crate::move_event::{CapturedPiece, MoveAction, MoveEvent};
+        let mover = directory[from.index()];
         let result = {
-        let captured=if enemy!=0 {
-            let victim=directory[to.index()];
-            self.roles[victim.index()] &= !enemy;
-            self.occ[side.other().index()] &= !enemy;
-            if EVENT {Some(CapturedPiece{square:to,piece:Piece::new(side.other(),victim)})}else{None}
-        }else{None};
-        directory[to.index()]=mover;
-        self.update_ordinary_state(side,from,to,role,enemy);
-        if EVENT {
-            Some(MoveEvent{side,encoded:mv,action:MoveAction::Piece{
-                mover:Piece::new(side,mover),from,to,resulting_role:mover,captured,castle_rook:None}})
-        }else{None}
+            let captured = if enemy != 0 {
+                let victim = directory[to.index()];
+                self.roles[victim.index()] &= !enemy;
+                self.occ[side.other().index()] &= !enemy;
+                if EVENT {
+                    Some(CapturedPiece {
+                        square: to,
+                        piece: Piece::new(side.other(), victim),
+                    })
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            directory[to.index()] = mover;
+            self.update_ordinary_state(side, from, to, role, enemy);
+            if EVENT {
+                Some(MoveEvent {
+                    side,
+                    encoded: mv,
+                    action: MoveAction::Piece {
+                        mover: Piece::new(side, mover),
+                        from,
+                        to,
+                        resulting_role: mover,
+                        captured,
+                        castle_rook: None,
+                    },
+                })
+            } else {
+                None
+            }
         };
         Ok(result)
     }
@@ -3764,16 +3947,23 @@ impl Board {
     #[cold]
     #[inline(never)]
     fn independent_checked_exception<const EVENT: bool>(
-        &mut self, mv: Move,
+        &mut self,
+        mv: Move,
     ) -> Result<Option<crate::move_event::MoveEvent>, IllegalMove> {
         let side = self.turn();
         if mv.is_null() {
-            if !self.pass_is_legal() { return Err(IllegalMove); }
+            if !self.pass_is_legal() {
+                return Err(IllegalMove);
+            }
             return Ok(self.independent_exception::<EVENT>(mv));
         }
-        if mv.to() == self.king_square(side.other()) { return Err(IllegalMove); }
+        if mv.to() == self.king_square(side.other()) {
+            return Err(IllegalMove);
+        }
         let code = self.piece_code_at_color(mv.from().0, side);
-        if !self.is_pseudo_legal_with_code(mv, code) { return Err(IllegalMove); }
+        if !self.is_pseudo_legal_with_code(mv, code) {
+            return Err(IllegalMove);
+        }
         match self.king_safe_hypothetical_role(mv, code % 6) {
             Some(true) => Ok(self.independent_exception::<EVENT>(mv)),
             Some(false) => Err(IllegalMove),
@@ -3782,7 +3972,9 @@ impl Board {
                 // state on failure, including unusual Chess960 overlaps.
                 let mut next = *self;
                 let event = next.independent_exception::<EVENT>(mv);
-                if next.king_attacked(side) { return Err(IllegalMove); }
+                if next.king_attacked(side) {
+                    return Err(IllegalMove);
+                }
                 *self = next;
                 Ok(event)
             }
@@ -3792,9 +3984,11 @@ impl Board {
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     pub(crate) fn independent_checked_event(
-        &mut self, mv: Move,
+        &mut self,
+        mv: Move,
     ) -> Result<crate::move_event::MoveEvent, IllegalMove> {
-        self.independent_checked::<true>(mv).map(|e| e.expect("event enabled"))
+        self.independent_checked::<true>(mv)
+            .map(|e| e.expect("event enabled"))
     }
 
     /// Checked forward transition and exact move facts, without maintaining
@@ -3805,7 +3999,8 @@ impl Board {
     #[cfg(feature = "replay-foundation")]
     #[inline(always)]
     pub fn play_fast_event_independent(
-        &mut self, mv: Move,
+        &mut self,
+        mv: Move,
     ) -> Result<crate::move_event::MoveEvent, IllegalMove> {
         self.independent_checked_event(mv)
     }
@@ -4454,7 +4649,8 @@ impl Board {
             }
         }
         self.set_960(is960);
-        self.hash = piece_hash ^ self.castle_rights_hash(self.rights_raw())
+        self.hash = piece_hash
+            ^ self.castle_rights_hash(self.rights_raw())
             ^ zobrist::ep_contribution(
                 self.ep,
                 self.bb(turn.index(), Role::Pawn.index()),
@@ -4490,7 +4686,9 @@ impl MoveSink for PerftLeafSink {
     }
     #[inline(always)]
     fn push_targets(&mut self, from: u8, mut targets: u64) {
-        if targets == 0 { return; }
+        if targets == 0 {
+            return;
+        }
         let side = self.child.turn();
         let code = self.child.role_at_occupied(from, side) + side as u8 * 6;
         while targets != 0 {
@@ -4503,10 +4701,10 @@ impl MoveSink for PerftLeafSink {
         let code = self.child.turn() as u8 * 6;
         while targets != 0 {
             let to = pop_lsb(&mut targets);
-            self.push_known(Move::quiet(
-                Square((to as i16 - offset as i16) as u8),
-                Square(to),
-            ), code);
+            self.push_known(
+                Move::quiet(Square((to as i16 - offset as i16) as u8), Square(to)),
+                code,
+            );
         }
     }
     #[inline(always)]
