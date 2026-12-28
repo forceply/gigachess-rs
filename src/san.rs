@@ -13,6 +13,11 @@ use crate::moves::Move;
 use crate::types::{Color, Role, Square};
 use arrayvec::{ArrayString, ArrayVec};
 
+pub use crate::strict_san::{
+    resolve_san_strict, resolve_san_strict_and_play, resolve_san_strict_and_play_bytes,
+    resolve_san_strict_and_play_fast_bytes, ResolvedSan, SanError, SuffixPolicy,
+};
+
 /// Maximum rendered SAN length (longest: "Qh4xe1=Q+" style strings).
 pub type San = ArrayString<12>;
 
