@@ -1,0 +1,60 @@
+name: Exact ScidVault active-rights downstream regression
+on:
+  push:
+    branches: [fix/infer-fen-variant-from-active-rights-scid-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  si4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            scripts
+            tests
+            benches
+            examples
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/scidvault
+          ref: c267f75c526c4a13979539501cde7b677bf372d6
+          path: consumer
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Build exact pinned baseline and temporary upstream patch
+        run: |
+          mkdir evidence
+          git rev-parse HEAD > evidence/candidate.txt
+          git -C consumer rev-parse HEAD > evidence/consumer.txt
+          cat scripts/scid-active-variant-probe.rs >> consumer/tests/public_driver_020.rs
+          cp -a consumer consumer-candidate
+          (cd consumer && cargo test --locked --release --test public_driver_020 --no-run)
+          root="$PWD"
+          cd consumer-candidate
+          cfg="patch.crates-io.gigachess.path=\"$root\""
+          cargo update -p gigachess --config "$cfg"
+          cargo tree --locked --config "$cfg" -i gigachess > ../evidence/single-engine.txt
+          cargo test --locked --release --config "$cfg" --test public_driver_020 --no-run
+      - name: Generate one SI4 fixture, demonstrate baseline rejection and corrected exact read
+        env:
+          GIGA_VARIANT_FIXTURE: ${{ runner.temp }}/valid-standard-si4
+        run: |
+          root="$PWD"; cfg="patch.crates-io.gigachess.path=\"$root\""
+          (cd consumer-candidate && GIGA_VARIANT_MODE=write cargo test --locked --release --config "$cfg" --test public_driver_020 upstream_active_variant_same_si4_fixture -- --nocapture) > evidence/candidate-write.txt 2>&1 || { cat evidence/candidate-write.txt; exit 1; }
+          find "$GIGA_VARIANT_FIXTURE" -type f -print0 | sort -z | xargs -0 sha256sum > evidence/fixture-before.txt
+          (cd consumer && GIGA_VARIANT_MODE=baseline-rejection cargo test --locked --release --test public_driver_020 upstream_active_variant_same_si4_fixture -- --nocapture) > evidence/published-rejection.txt 2>&1 || { cat evidence/published-rejection.txt; exit 1; }
+          (cd consumer-candidate && GIGA_VARIANT_MODE=read cargo test --locked --release --config "$cfg" --test public_driver_020 upstream_active_variant_same_si4_fixture -- --nocapture) > evidence/candidate-read.txt 2>&1 || { cat evidence/candidate-read.txt; exit 1; }
+          find "$GIGA_VARIANT_FIXTURE" -type f -print0 | sort -z | xargs -0 sha256sum > evidence/fixture-after.txt
+          cmp evidence/fixture-before.txt evidence/fixture-after.txt
+          cat evidence/published-rejection.txt evidence/candidate-read.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scid-exact-active-variant
+          path: evidence/
