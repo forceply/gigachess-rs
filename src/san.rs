@@ -316,12 +316,11 @@ pub fn san_to_move(board: &Board, san: &str) -> Option<Move> {
     // "h4" in Qh4e1, "e" in exd5). 'x' is ignored.
     let mut hint_file: Option<u8> = None;
     let mut hint_rank: Option<u8> = None;
-    let mut capture_hint = false;
     for &c in prefix {
         match c {
             b'a'..=b'h' => hint_file = Some(c - b'a'),
             b'1'..=b'8' => hint_rank = Some(c - b'1'),
-            b'x' | b'X' => capture_hint = true,
+            b'x' | b'X' => {}
             _ => return None,
         }
     }
@@ -338,9 +337,9 @@ pub fn san_to_move(board: &Board, san: &str) -> Option<Move> {
         Role::Queen => attacks::queen_attacks(to.0, occ) & piece_bb,
         Role::King => KING_ATT[to.index()] & piece_bb,
         Role::Pawn => {
-            let is_cap = occ & bit(to.0) != 0
+            let is_cap = board.piece_at(to).is_some()
                 || board.en_passant() == Some(to)
-                || capture_hint
+                || prefix.iter().any(|&c| c == b'x' || c == b'X')
                 || (hint_file.is_some() && hint_file != Some(to.file()));
             if is_cap {
                 PAWN_ATT[them.index()][to.index()] & piece_bb
