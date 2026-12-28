@@ -4126,7 +4126,15 @@ impl Board {
             }
         }
         let code = (self.turn().index() * 6 + role.index()) as u8;
-        Ok(self.make_move_hinted::<FULL, FULL, true>(mv, code))
+        let undo = self.make_move_hinted::<FULL, FULL, true>(mv, code);
+        if !FULL {
+            // The existing hinted hashless kernel can update a partial piece
+            // hash. SAN's fast lane has the stronger make_move_fast obligation:
+            // leave both prior cached values untouched, including on rollback.
+            self.hash = undo.hash;
+            self.checkers = undo.checkers;
+        }
+        Ok(undo)
     }
 
     pub(crate) fn definitely_no_check(&self, mv: Move) -> bool {
