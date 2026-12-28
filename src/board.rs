@@ -509,30 +509,24 @@ impl Board {
     fn role_at_occupied(&self, sq: u8, color: Color) -> u8 {
         let b = bit(sq);
         debug_assert_ne!(self.occ[color.index()] & b, 0);
-
-        {
-            #[allow(unreachable_code)]
-            let col = &self.roles;
-
-            if col[0] & b != 0 {
-                0
-            } else if col[1] & b != 0 {
-                1
-            } else if col[2] & b != 0 {
-                2
-            } else if col[3] & b != 0 {
-                3
-            } else if col[4] & b != 0 {
-                4
-            } else {
-                5
-            }
+        // Pawn-heavy real replay keeps its common one-plane test. Other
+        // roles are three exact binary mask membership bits; avoid a chain
+        // of data-dependent role branches.
+        if self.roles[0] & b != 0 {
+            0
+        } else {
+            self.role_from_plane_bits(b)
         }
     }
 
-    /// Fast piece lookup for a square known to hold `color`'s piece (or empty).
-    /// Scans only 6 bitboards of that color — 2× faster than `piece_code_at`
-    /// for the `from` square and castling rook squares (hot make/unmake path).
+    #[inline(always)]
+    fn role_from_plane_bits(&self, b: u64) -> u8 {
+        let p = &self.roles;
+        u8::from((p[1] | p[3] | p[5]) & b != 0)
+            | (u8::from((p[2] | p[3]) & b != 0) << 1)
+            | (u8::from((p[4] | p[5]) & b != 0) << 2)
+    }
+
     #[inline(always)]
     pub(crate) fn piece_code_at_color(&self, sq: u8, color: Color) -> u8 {
         #[allow(unreachable_code)]
@@ -3327,10 +3321,7 @@ impl Board {
         }
         let b = bit(sq);
         debug_assert_ne!(self.occ[side.index()] & b, 0);
-        let p = &self.roles;
-        usize::from((p[1] | p[3] | p[5]) & b != 0)
-            | (usize::from((p[2] | p[3]) & b != 0) << 1)
-            | (usize::from((p[4] | p[5]) & b != 0) << 2)
+        self.role_from_plane_bits(b) as usize
     }
 
     #[cfg(feature = "replay-foundation")]
