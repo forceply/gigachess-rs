@@ -23,7 +23,7 @@ jobs:
     env:
       RUSTFLAGS: ${{ matrix.flags }}
       BENCH_MS: 30
-      BENCH_FILTER: fen_parse,fen_write_native_ep,corpus_fen_parse,startpos,corpus_count,corpus_materialize,replay_trusted_native,replay_checked_native,perft_bulk_d4,san_parse_all,san_render_native
+      BENCH_FILTER: fen_parse,fen_write_native_ep,corpus_fen_parse_explicit_standard,startpos,corpus_count,corpus_materialize,replay_trusted_native,replay_checked_native,perft_bulk_d4,san_parse_all,san_render_native
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,7 +65,7 @@ jobs:
           ext=""; if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
           for pair in baseline:1 candidate:1 candidate:2 baseline:2; do
             side=${pair%:*}; round=${pair#*:}; exe="target/$side/release/gigachess-competitive-bench$ext"
-            "$exe" > "evidence/$side-$round.tsv" 2> "evidence/$side-$round.validation.txt"
+            "$exe" > "evidence/$side-$round.tsv" 2> "evidence/$side-$round.validation.txt" || { cat "evidence/$side-$round.validation.txt"; exit 1; }
             "$exe" --snapshot-batch > "evidence/$side-$round.snapshot.tsv"
             for lib in giga shakmaty cozy chess ultra ferrum; do
               for _ in {1..10}; do "$exe" "--cold-$lib"; done > "evidence/$side-$round.cold-$lib.txt"

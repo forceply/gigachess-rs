@@ -549,11 +549,15 @@ fn corpus(label: &str, real: Option<&str>) {
     }
     let fens: Vec<_> = gb.iter().map(Board::to_fen).collect();
     for (pos, fen) in gb.iter().zip(&fens) {
-        assert_eq!(parse_fen(fen).unwrap().to_board96().unwrap(),pos.to_board96().unwrap());
+        // The corpus comes from standard games. Plain FEN alone cannot preserve
+        // explicit variant identity (e.g. one king moved while opponent retains
+        // castling rights). The authoritative variant entrypoint must reproduce
+        // every one of the 96 bytes; do not discard the variant flag.
+        assert_eq!(gigachess::fen::parse_fen_with_variant(fen,gigachess::Variant::Standard).unwrap().to_board96().unwrap(),pos.to_board96().unwrap(),"{fen}");
         assert_eq!(shak(fen).zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,pos.zobrist());
     }
-    row!("corpus_fen_parse",label,positions,
-        "giga"=>||{for f in &fens{bb(parse_fen(bb(f)).unwrap());}},
+    row!("corpus_fen_parse_explicit_standard",label,positions,
+        "giga"=>||{for f in &fens{bb(gigachess::fen::parse_fen_with_variant(bb(f),gigachess::Variant::Standard).unwrap());}},
         "shakmaty"=>||{for f in &fens{bb(shak(bb(f)));}},
         "ultra"=>||{for f in &fens{bb(ultra::parse_fen(bb(f)).unwrap());}},
         "cozy"=>||{for f in &fens{bb(C::from_fen(bb(f),false).unwrap());}});
