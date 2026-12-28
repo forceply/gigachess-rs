@@ -57,8 +57,8 @@ jobs:
           cp -r benchmarks/competitive published/gigachess-0.6.0/competitive
           sed -i.bak 's@path = "../.."@path = ".."@' published/gigachess-0.6.0/competitive/Cargo.toml
           rm published/gigachess-0.6.0/competitive/Cargo.toml.bak
-          cargo build --locked --release --manifest-path benchmarks/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/candidate
-          cargo build --locked --release --manifest-path published/gigachess-0.6.0/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/baseline
+          cargo build --locked --release --bin gigachess-competitive-bench --manifest-path benchmarks/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/candidate
+          cargo build --locked --release --bin gigachess-competitive-bench --manifest-path published/gigachess-0.6.0/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/baseline
       - name: Full paired peer matrix and independent baseline A/A2 calibration
         run: |
           ext=""; if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
