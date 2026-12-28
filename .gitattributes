@@ -1,3 +1,5 @@
 
 # Canonical byte-pinned cross-language fixtures.
 tests/data/*.tsv text eol=lf
+
+benchmarks/competitive/data/*.uci text eol=lf
