@@ -4105,6 +4105,30 @@ impl Board {
         return Some(!self.attacked_except(k, them, occ, captured));
     }
 
+    /// Internal SAN candidate admission. The grammar resolver has already
+    /// established geometry, mover role, capture flag and promotion.
+    /// Castling and en passant use their existing fully checked entrypoints.
+    /// For an ordinary uniquely inferred candidate, validate king safety
+    /// on hypothetical occupancy before mutation. Multi-candidate
+    /// disambiguation already validated the chosen move independently.
+    #[inline(always)]
+    pub(crate) fn admit_san_candidate<const FULL: bool>(
+        &mut self,
+        mv: Move,
+        role: Role,
+        check_legality: bool,
+    ) -> Result<Undo, IllegalMove> {
+        if check_legality {
+            match self.king_safe_hypothetical_role(mv, role as u8) {
+                Some(true) => {}
+                Some(false) => return Err(IllegalMove),
+                None => return if FULL { self.play(mv) } else { self.play_fast(mv) },
+            }
+        }
+        let code = (self.turn().index() * 6 + role.index()) as u8;
+        Ok(self.make_move_hinted::<FULL, FULL, true>(mv, code))
+    }
+
     pub(crate) fn definitely_no_check(&self, mv: Move) -> bool {
         let us = self.turn();
         let them = us.other();
