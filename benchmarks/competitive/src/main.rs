@@ -569,6 +569,19 @@ fn corpus(label: &str, real: Option<&str>) {
     row!("replay_polyglot_and_checkers_each_ply",label,plies,
         "giga_full"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.make_move_unchecked(m);bb((b.zobrist(),b.checkers_bb()));}bb(b);}},
         "shakmaty_full"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b.play_unchecked(m);bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal),b.checkers()));}bb(b);}});
+    // Native hashless checked lane: identical obligations on both GigaChess
+    // revisions. Verify every endpoint after explicit cache refresh outside timing.
+    for game in &games {
+        let mut full=Board::startpos(); let mut fast=full;
+        for &m in &game.0 {
+            full.play(m).unwrap(); fast.play_fast(m).unwrap();
+            let mut witness=fast; witness.refresh_caches().unwrap();
+            assert_eq!(witness.to_board96().unwrap(),full.to_board96().unwrap());
+        }
+    }
+    row!("replay_checked_hashless",label,plies,"giga"=>||{
+        for game in &games {let mut b=Board::startpos();for &m in &game.0{b.play_fast(bb(m)).unwrap();}bb(b);}
+    });
     row!("replay_checked_native",label,plies,"giga"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.play(m).unwrap();}bb(b);}},"shakmaty"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b=b.play(m).unwrap();}bb(b);}},"cozy"=>||{for x in &games{let mut b=C::default();for &m in &x.2{b.play(m);}bb(b);}},"chess"=>||{for x in &games{let mut b=J::default();for &m in &x.3{assert!(b.legal(m));b=b.make_move_new(m);}bb(b);}},"ultra"=>||{for x in &games{let mut b=U::startpos();for &m in &x.4{assert!(ultra_list(&b).as_slice().contains(&m));b.make_move(m);}bb(b);}},"ferrum"=>||{for x in &games{let mut b=F::startpos();for &m in &x.5{assert!(b.generate_moves().iter().any(|n|n==m));b=b.make_move_new(m);}bb(b);}});
 }
 

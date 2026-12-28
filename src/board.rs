@@ -3171,6 +3171,14 @@ impl Board {
             );
             return self.null_transition::<false, false>();
         }
+        let moved = self.piece_code_at_color(mv.from().0, self.turn());
+        self.make_move_fast_known(mv, moved)
+    }
+
+    /// Same hash/checkers-free transition, when native validation has
+    /// already decoded the exact mover. The public cache contract is unchanged.
+    #[inline(always)]
+    fn make_move_fast_known(&mut self, mv: Move, moved: u8) -> Undo {
         let mut undo = Undo {
             hash: 0,
             checkers: 0,
@@ -3186,8 +3194,6 @@ impl Board {
         let to = mv.to().0;
         let us = self.turn();
         let them = us.other();
-        let moved = self.piece_code_at_color(from, us);
-
         debug_assert_ne!(moved, EMPTY, "make_move_fast on empty square");
         let role = moved % 6;
         let is_pawn = role == Role::Pawn as u8;
@@ -3980,10 +3986,20 @@ impl Board {
         if mv.is_null() {
             return self.make_null_move_fast();
         }
-        if !self.is_pseudo_legal(mv) {
+        let code = self.piece_code_at_color(mv.from().0, self.turn());
+        if !self.is_pseudo_legal_with_code(mv, code) {
             return Err(IllegalMove);
         }
-        let undo = self.make_move_fast(mv);
+        // Same independent hypothetical king-safety test as the full-cache
+        // checked entrypoint. Never consult stale checkers from fast replay.
+        if let Some(safe) = self.king_safe_hypothetical_role(mv, code % 6) {
+            return if safe {
+                Ok(self.make_move_fast_known(mv, code))
+            } else {
+                Err(IllegalMove)
+            };
+        }
+        let undo = self.make_move_fast_known(mv, code);
         let mover = self.turn().other();
         if self.attackers_to(self.king_index(mover.index()), self.turn(), self.occupied()) != 0 {
             self.unmake_move_fast(mv, undo);
