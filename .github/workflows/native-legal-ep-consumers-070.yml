@@ -1,7 +1,7 @@
 name: Direct legal EP actual driver guard
 on:
   push:
-    branches: [feat/qualify-native-performance-070-direct-ep]
+    branches: [feat/qualify-native-performance-070-rare-ep]
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           mkdir evidence
           git rev-parse HEAD > evidence/candidate.txt; git -C consumers rev-parse HEAD > evidence/consumer.txt
-          test "$(git rev-parse HEAD:src)" = 7841948c4729229151e5e87704b1b5ce67c4de59
+          test "$(git rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
           git rev-parse HEAD:src > evidence/source-tree.txt
           { rustc -vV; lscpu; free -m; } > evidence/environment.txt
           root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock

@@ -1,7 +1,7 @@
 name: Direct legal EP same-path published B candidate control
 on:
   push:
-    branches: [feat/qualify-native-performance-070-direct-ep]
+    branches: [feat/qualify-native-performance-070-rare-ep]
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           root=$PWD;mkdir evidence "$RUNNER_TEMP/source" "$RUNNER_TEMP/bins"
-          test "$(git rev-parse HEAD:src)" = 7841948c4729229151e5e87704b1b5ce67c4de59
+          test "$(git rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
           test "$(git -C exact-b rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
           git rev-parse HEAD:src > evidence/candidate-source.txt;git -C exact-b rev-parse HEAD:src > evidence/b-source.txt
           { rustc -vV; lscpu; } >evidence/environment.txt

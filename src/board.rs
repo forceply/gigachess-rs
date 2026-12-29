@@ -664,10 +664,10 @@ impl Board {
     #[inline]
     pub fn legal_en_passant(&self) -> Option<Square> {
         let target = self.en_passant()?;
-        let side = self.turn();
-        let candidates = PAWN_ATT[side.other().index()][target.index()]
-            & self.piece_bb(side, Role::Pawn);
-        self.has_legal_ep_candidate(target, side, candidates).then_some(target)
+        let candidates = PAWN_ATT[self.turn().other().index()][target.index()]
+            & self.piece_bb(self.turn(), Role::Pawn);
+        if candidates == 0 { return None; }
+        self.has_legal_ep_candidate(target, self.turn(), candidates).then_some(target)
     }
 
     // The caller supplies geometrically adjacent pawns of the side to move.
@@ -675,9 +675,8 @@ impl Board {
     // after both removed pawns and insertion at the target. This is the same
     // attacked_except primitive as checked ordinary move legality, without
     // rediscovering the known pawn and EP geometry for every candidate.
-    #[inline(always)]
+    #[inline(never)]
     fn has_legal_ep_candidate(&self, target: Square, side: Color, mut candidates: u64) -> bool {
-        if candidates == 0 { return false; }
         let them = side.other();
         let before = self.occupied();
         let t = bit(target.0);
@@ -735,16 +734,15 @@ impl Board {
     /// Hashing for Polyglot opening books remains intentionally unchanged.
     #[inline]
     pub fn repetition_key(&self) -> u64 {
-        let Some(target) = self.en_passant() else { return self.hash; };
-        let side = self.turn();
-        let candidates = PAWN_ATT[side.other().index()][target.index()]
-            & self.piece_bb(side, Role::Pawn);
-        if candidates == 0 || self.has_legal_ep_candidate(target, side, candidates) {
+        if !self.ep_relevant(self.ep, self.turn()) {
+            return self.hash;
+        }
+        if self.legal_en_passant().is_some() {
             return self.hash;
         }
         // Polyglot hashes geometrically capturable EP, even when a pin or
         // discovered check makes all such captures illegal for repetition.
-        self.hash ^ zobrist::ep_key(target)
+        self.hash ^ zobrist::ep_key(Square(self.ep))
     }
 
     /// Cached checkers bitboard (attackers to the side-to-move king).
