@@ -123,18 +123,17 @@ pub fn move_to_san_body(board: &Board, mv: Move) -> Option<San> {
             // king-safety query and one `unmake_move` — the same
             // make/unmake the movegen performed, for each of at most eight
             // squares instead of all thirty-five.
-            let same_bb = board.piece_bb(piece.color, piece.role);
-            let attackers_bb = {
+            let others_bb = board.piece_bb(piece.color, piece.role) & !bit(from.0);
+            let attackers_bb = if others_bb == 0 { 0 } else {
                 let occ = board.occupied();
-                let att = match piece.role {
-                    Role::Knight => KNIGHT_ATT[to.index()],
-                    Role::Bishop => attacks::bishop_attacks(to.0, occ),
-                    Role::Rook => attacks::rook_attacks(to.0, occ),
-                    Role::Queen => attacks::queen_attacks(to.0, occ),
-                    Role::King => KING_ATT[to.index()],
+                match piece.role {
+                    Role::Knight => KNIGHT_ATT[to.index()] & others_bb,
+                    Role::Bishop => attacks::bishop_origins_to(to.0, occ, others_bb),
+                    Role::Rook => attacks::rook_origins_to(to.0, occ, others_bb),
+                    Role::Queen => attacks::queen_origins_to(to.0, occ, others_bb),
+                    Role::King => KING_ATT[to.index()] & others_bb,
                     _ => 0,
-                };
-                att & same_bb & !bit(from.0)
+                }
             };
             if attackers_bb != 0 {
                 // The mover, read from the caller's board: a candidate's
@@ -375,9 +374,9 @@ pub fn san_to_move(board: &Board, san: &str) -> Option<Move> {
 
     let mut candidates = match role {
         Role::Knight => KNIGHT_ATT[to.index()] & piece_bb,
-        Role::Bishop => attacks::bishop_attacks(to.0, occ) & piece_bb,
-        Role::Rook => attacks::rook_attacks(to.0, occ) & piece_bb,
-        Role::Queen => attacks::queen_attacks(to.0, occ) & piece_bb,
+        Role::Bishop => attacks::bishop_origins_to(to.0, occ, piece_bb),
+        Role::Rook => attacks::rook_origins_to(to.0, occ, piece_bb),
+        Role::Queen => attacks::queen_origins_to(to.0, occ, piece_bb),
         Role::King => KING_ATT[to.index()] & piece_bb,
         Role::Pawn => {
             let is_cap = board.piece_at(to).is_some()

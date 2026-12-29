@@ -257,6 +257,54 @@ pub fn bishop_attacks(sq: u8, occ: u64) -> u64 {
     }
 }
 
+// SAN reverse candidate lookup: target geometry first, then only the
+// occupied path(s) that could contain an eligible same-role origin.  The
+// zero/single candidate path avoids a full dense slider lookup.  Multiple
+// candidates retain exactly the established attack backend.
+#[inline(always)]
+fn origins_with<const DIAG: bool>(sq: u8, occ: u64, pieces: u64) -> u64 {
+    let rays = if DIAG { crate::bitboard::EMPTY_BISHOP_RAYS[sq as usize] }
+        else { crate::bitboard::EMPTY_ROOK_RAYS[sq as usize] };
+    let aligned = rays & pieces;
+    if aligned == 0 { return 0; }
+    if aligned.is_power_of_two() {
+        return if BETWEEN[sq as usize][aligned.trailing_zeros() as usize] & occ == 0 {
+            aligned
+        } else { 0 };
+    }
+    if DIAG { bishop_attacks(sq, occ) & aligned }
+    else { rook_attacks(sq, occ) & aligned }
+}
+
+#[inline(always)]
+pub(crate) fn bishop_origins_to(sq:u8, occ:u64, pieces:u64) -> u64 {
+    origins_with::<true>(sq,occ,pieces)
+}
+#[inline(always)]
+pub(crate) fn rook_origins_to(sq:u8, occ:u64, pieces:u64) -> u64 {
+    origins_with::<false>(sq,occ,pieces)
+}
+#[inline(always)]
+pub(crate) fn queen_origins_to(sq:u8, occ:u64, pieces:u64) -> u64 {
+    origins_with::<true>(sq,occ,pieces) | origins_with::<false>(sq,occ,pieces)
+}
+
+#[cfg(test)]
+#[test]
+fn sparse_reverse_origins_match_exact_attack_intersection() {
+    fn check(sq:u8, occ:u64, pieces:u64) {
+        assert_eq!(bishop_origins_to(sq,occ,pieces),bishop_attacks(sq,occ)&pieces);
+        assert_eq!(rook_origins_to(sq,occ,pieces),rook_attacks(sq,occ)&pieces);
+        assert_eq!(queen_origins_to(sq,occ,pieces),queen_attacks(sq,occ)&pieces);
+    }
+    let mut rng=0xbdf534a1218ab79du64;
+    let mut next=|| { rng^=rng<<13; rng^=rng>>7; rng^=rng<<17; rng };
+    for sq in 0..64 {
+        for i in 0..64 { let occ=next(); check(sq,occ,1u64<<i); }
+        for _ in 0..512 { let occ=next(); let pieces=next(); check(sq,occ,0); check(sq,occ,pieces); check(sq,occ,pieces&occ); }
+    }
+}
+
 /// Queen attack set (rook | bishop) for `occ` occupancy from `sq`.
 #[inline]
 pub fn queen_attacks(sq: u8, occ: u64) -> u64 {

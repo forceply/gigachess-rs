@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 // Transferred from ForcePly/PgnVault MIT production SAN implementation
 // edce31c7878017239302be41d02a2b9857d62b5e, with shared native geometry.
-use crate::attacks::{bishop_attacks, queen_attacks, rook_attacks};
+use crate::attacks::{bishop_attacks, bishop_origins_to, queen_origins_to, rook_attacks, rook_origins_to};
 use crate::bitboard::{
     pop_lsb, BETWEEN, EMPTY_BISHOP_RAYS, EMPTY_ROOK_RAYS, KING_ATT, KNIGHT_ATT, PAWN_ATT,
 };
@@ -482,9 +482,9 @@ fn find_candidates(board: &Board, parsed: ParsedSan) -> Result<CandidateSet, San
             let mut candidates = match role {
                 Role::Knight => KNIGHT_ATT[to_idx] & pieces,
                 Role::King => KING_ATT[to_idx] & pieces,
-                Role::Bishop => bishop_attacks(to_idx as u8, occ) & pieces,
-                Role::Rook => rook_attacks(to_idx as u8, occ) & pieces,
-                Role::Queen => queen_attacks(to_idx as u8, occ) & pieces,
+                Role::Bishop => bishop_origins_to(to_idx as u8, occ, pieces),
+                Role::Rook => rook_origins_to(to_idx as u8, occ, pieces),
+                Role::Queen => queen_origins_to(to_idx as u8, occ, pieces),
                 Role::Pawn => unreachable!(),
             };
 
