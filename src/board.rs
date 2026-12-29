@@ -747,13 +747,8 @@ impl Board {
 
     #[inline(always)]
     pub(crate) fn put_piece_no_hash(&mut self, sq: u8, code: u8) {
-        self.put_piece_planes_no_hash(sq, (code / 6) as usize, (code % 6) as usize)
-    }
-
-    /// Internal construction from an already decoded native color/role.
-    /// Avoid round-tripping a Polyglot piece-row through mailbox codes.
-    #[inline(always)]
-    pub(crate) fn put_piece_planes_no_hash(&mut self, sq: u8, color: usize, role: usize) {
+        let color = (code / 6) as usize;
+        let role = (code % 6) as usize;
         let b = bit(sq);
         self.bb_add(color, role, b);
         self.occ[color] |= b;

@@ -1,7 +1,7 @@
-name: Native 0.7 original resident binary layout attribution
+name: Native 0.7 original resident variant versus strict SAN attribution
 on:
   push:
-    branches: [research/native-performance-070-uninstrumented-layout]
+    branches: [research/native-performance-070-variant-strict-attribution]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
       - name: Same pinned harness with separate prepared statistics, registry/path/source controls
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:src)" = bb1817a7f9c9c399746c98cd7e95e123987b037a
+          test "$(git rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
           mkdir evidence; git rev-parse HEAD > evidence/candidate.txt; git rev-parse HEAD:src > evidence/source-tree.txt
           git -C consumers rev-parse HEAD > evidence/consumer.txt
           { rustc -vV; lscpu; free -m; } > evidence/environment.txt
@@ -47,8 +47,7 @@ jobs:
           git -C consumers status --porcelain > evidence/unmodified-harness.txt
           root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock
           cp "$lock" evidence/original.Cargo.lock
-          cargo build --locked --release --manifest-path "$manifest" --bin real_driver_compare --target-dir "$RUNNER_TEMP/base-build"
-          # A: exact registry package; B: identical published archive from an absolute path.
+          # A: exact published archive from the same path used by B/C.
           mkdir -p "$RUNNER_TEMP/engine"; curl -fsSL https://static.crates.io/crates/gigachess/gigachess-0.6.0.crate -o "$RUNNER_TEMP/base.crate"
           echo "3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77  $RUNNER_TEMP/base.crate" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/base.crate" -C "$RUNNER_TEMP/engine"
@@ -63,11 +62,17 @@ jobs:
           g=[x for x in b if x['name']=='gigachess']; assert len(g)==1 and g[0]['version']=='0.6.0' and 'source' not in g[0]
           PY
           (cd "$path"; find src -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/path-published-source.sha256
+          cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --bin real_driver_compare --target-dir "$RUNNER_TEMP/base-build"
+          # B: variant-only source, same path, normalized manifest and lock.
+          rm -rf "$path/src"; cp -r "$root/src" "$path/src"
+          (cd "$path"; find src -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/path-variant-source.sha256
           cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --bin real_driver_compare --target-dir "$RUNNER_TEMP/path-build"
-          # C: same path, same normalized Cargo manifest, same lock, only production src replaced.
+          # C: same path, same manifest/lock, strict SAN + variant-only source.
           diff -q "$path/build.rs" "$root/build.rs"
           (cd "$path"; sha256sum Cargo.toml Cargo.lock build.rs scripts/own_magics.rs) > evidence/control-metadata.sha256
-          rm -rf "$path/src"; cp -r "$root/src" "$path/src"
+          git fetch --no-tags origin 317b64a9b003578af281777bb30744f40c9bf71f
+          test "$(git rev-parse FETCH_HEAD:src)" = 335a1653344580b89bc60d0e3bf9903b9278d6fc
+          rm -rf "$path/src"; git archive FETCH_HEAD src | tar -x -C "$path"
           (cd "$path"; sha256sum -c "$root/evidence/control-metadata.sha256")
           (cd "$path"; find src -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/path-selected-source.sha256
           cmp "$lock" evidence/path.Cargo.lock
@@ -143,12 +148,12 @@ jobs:
                   for k in range(1,4):
                       value=lambda s,r:arms[(k,s,r)]['measurements']['queries'][q][key]
                       a={s:[st.median(value(s,r)) if isinstance(value(s,r),list) else value(s,r) for r in (1,2)] for s in ('base','path','selected')}
-                      blocks.append({'block':k,'ns':a,'registry_over_identical_path':st.median(a['base'])/st.median(a['path']),'identical_path_over_selected_source':st.median(a['path'])/st.median(a['selected']),'registry_over_selected':st.median(a['base'])/st.median(a['selected']),'controls':{s:v[0]/v[1] for s,v in a.items()}})
-                  rows.append({'query':q,'measurement':key,'blocks':blocks,'median_registry_over_path':st.median(x['registry_over_identical_path'] for x in blocks),'median_path_over_selected':st.median(x['identical_path_over_selected_source'] for x in blocks),'median_registry_over_selected':st.median(x['registry_over_selected'] for x in blocks)})
-          (root/'resident-linkage.json').write_text(json.dumps({'identity':ident,'rows':rows},indent=2)); print([(r['query'],r['measurement'],r['median_registry_over_path'],r['median_path_over_selected'],r['median_registry_over_selected']) for r in rows])
+                      blocks.append({'block':k,'ns':a,'published_over_variant':st.median(a['base'])/st.median(a['path']),'variant_over_strict':st.median(a['path'])/st.median(a['selected']),'published_over_strict':st.median(a['base'])/st.median(a['selected']),'controls':{s:v[0]/v[1] for s,v in a.items()}})
+                  rows.append({'query':q,'measurement':key,'blocks':blocks,'median_published_over_variant':st.median(x['published_over_variant'] for x in blocks),'median_variant_over_strict':st.median(x['variant_over_strict'] for x in blocks),'median_published_over_strict':st.median(x['published_over_strict'] for x in blocks)})
+          (root/'resident-linkage.json').write_text(json.dumps({'identity':ident,'rows':rows},indent=2)); print([(r['query'],r['measurement'],r['median_published_over_variant'],r['median_variant_over_strict'],r['median_published_over_strict']) for r in rows])
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-uninstrumented-resident-layout-070-${{ matrix.allocation }}
+          name: native-variant-strict-resident-070-${{ matrix.allocation }}
           path: evidence/

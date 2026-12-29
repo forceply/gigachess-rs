@@ -27,7 +27,6 @@ mod polyglot_keys;
 pub mod reach;
 pub mod replay;
 pub mod san;
-mod strict_san;
 pub mod see;
 pub mod types;
 pub mod zobrist;
