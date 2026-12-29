@@ -637,6 +637,43 @@ fn corpus(label: &str, real: Option<&str>) {
     row!("replay_trusted_full_endpoint_only",label,plies,
         "giga_deferred"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.make_move_fast(m);}b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}},
         "shakmaty_endpoint"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b.play_unchecked(m);}bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,b.checkers().0));bb(b);}});
+    // Public optional replay-foundation: retain exact immutable validation cost
+    // separately from repeated trusted logical operations, including endpoint refresh.
+    use gigachess::replay::{foundation::ValidatedReplayStart,Flow};
+    fn peer_from_packed(b:&S,word:u16)->shakmaty::Move {
+        let m=Move::from_word(word);
+        let promo=m.promotion().map(|r|match r {gigachess::Role::Knight=>shakmaty::Role::Knight,gigachess::Role::Bishop=>shakmaty::Role::Bishop,gigachess::Role::Rook=>shakmaty::Role::Rook,gigachess::Role::Queen=>shakmaty::Role::Queen,_=>unreachable!()});
+        shakmaty::uci::UciMove::Normal{from:shakmaty::Square::new(m.from().0 as u32),to:shakmaty::Square::new(m.to().0 as u32),promotion:promo}.to_move(b).unwrap()
+    }
+    let start=Board::startpos();let valid=ValidatedReplayStart::new(&start).unwrap();let directory=valid.prepare_directory();
+    let words:Vec<Vec<u16>>=games.iter().map(|g|g.0.iter().map(|m|m.word()).collect()).collect();
+    let certified:Vec<_>=words.iter().map(|w|valid.certify_words_independent(w,false).unwrap()).collect();
+    for ((w,cert),game) in words.iter().zip(&certified).zip(&games) {
+        let mut s=S::default();let mut expected=Board::startpos();
+        for (&word,&sm) in w.iter().zip(&game.1) {assert_eq!(peer_from_packed(&s,word),sm);s.play_unchecked(sm);expected.play(Move::from_word(word)).unwrap();}
+        let mut n=0;let mut g=cert.replay_positions_prepared_directory(&directory,|_,ply|{assert_eq!(ply,n);n+=1;Flow::Continue}).unwrap();
+        assert_eq!(n,w.len()+1);g.refresh_caches().unwrap();assert_eq!(g.to_board96().unwrap(),expected.to_board96().unwrap());
+        let mut g=cert.replay_positions_independent(|_,_|Flow::Continue);g.refresh_caches().unwrap();assert_eq!(g.to_board96().unwrap(),expected.to_board96().unwrap());
+        let mut n=0;let mut s0=S::default();let g=cert.replay_full(|b,ply|{assert_eq!(ply,n);if ply>0{s0.play_unchecked(game.1[ply-1]);}assert_eq!(b.zobrist(),s0.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0);assert_eq!(b.checkers_bb(),s0.checkers().0);n+=1;Flow::Continue});
+        assert_eq!(n,w.len()+1);assert_eq!(g.to_board96().unwrap(),expected.to_board96().unwrap());
+        assert_eq!(g.to_fen(),shakmaty::fen::Fen::from_position(&s,EnPassantMode::Always).to_string());
+    }
+    eprintln!("Certified directory full endpoint and callback parity ({label}): {} games, {plies} plies",games.len());
+    row!("replay_certified_reuse_endpoint",label,plies,
+        "giga_independent"=>||{for c in &certified{let mut b=c.replay_positions_independent(|_,_|Flow::Continue);b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}},
+        "giga_directory"=>||{for c in &certified{let mut b=c.replay_positions_directory(|_,_|Flow::Continue);b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}},
+        "giga_prepared_directory"=>||{for c in &certified{let mut b=c.replay_positions_prepared_directory(&directory,|_,_|Flow::Continue).unwrap();b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}},
+        "shakmaty_roleaware"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b.play_unchecked(m);}bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,b.checkers().0));bb(b);}});
+    row!("replay_certification_or_role_preparation",label,plies,
+        "giga_certification"=>||{let st=Board::startpos();let v=ValidatedReplayStart::new(&st).unwrap();let dir=v.prepare_directory();bb(&dir);for w in &words{bb(v.certify_words_independent(w,false).unwrap());}},
+        "shakmaty_prepare"=>||{for w in &words{let mut b=S::default();let mut native=Vec::with_capacity(w.len());for &word in w{let m=peer_from_packed(&b,word);b.play_unchecked(m);native.push(m);}bb(native);}});
+    row!("replay_packed_cold_endpoint",label,plies,
+        "giga_certify_and_replay"=>||{let st=Board::startpos();let v=ValidatedReplayStart::new(&st).unwrap();let dir=v.prepare_directory();for w in &words{let c=v.certify_words_independent(w,false).unwrap();let mut b=c.replay_positions_prepared_directory(&dir,|_,_|Flow::Continue).unwrap();b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}},
+        "giga_direct_checked"=>||{for w in &words{let mut b=Board::startpos();for &word in w{b.play(Move::from_word(word)).unwrap();}bb((b.zobrist(),b.checkers_bb()));bb(b);}},
+        "shakmaty_decode_checked"=>||{for w in &words{let mut b=S::default();for &word in w{let m=peer_from_packed(&b,word);b.play_unchecked(m);}bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,b.checkers().0));bb(b);}});
+    row!("replay_certified_full_observed_each_ply",label,plies,
+        "giga_certified_full"=>||{for c in &certified{let b=c.replay_full(|b,_|{bb((b.zobrist(),b.checkers_bb()));Flow::Continue});bb(b);}},
+        "shakmaty_roleaware_incremental"=>||{for x in &games{let mut b=S::default();let mut h=b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal);bb((h.0,b.checkers().0));for &m in &x.1{let next=b.update_zobrist_hash(h,m,EnPassantMode::PseudoLegal);b.play_unchecked(m);h=next.unwrap_or_else(||b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));bb((h.0,b.checkers().0));}bb(b);}});
     // Native hashless checked lane: identical obligations on both GigaChess
     // revisions. Verify every endpoint after explicit cache refresh outside timing.
     for game in &games {
