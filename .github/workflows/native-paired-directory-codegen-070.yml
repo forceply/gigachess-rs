@@ -23,6 +23,9 @@ jobs:
         with:
           sparse-checkout: |
             src
+            benches
+            examples
+            tests
             benchmarks/competitive
             scripts
       - uses: actions/checkout@v4
@@ -32,6 +35,9 @@ jobs:
           path: paired
           sparse-checkout: |
             src
+            benches
+            examples
+            tests
             scripts
             benchmarks/competitive
           persist-credentials: false
