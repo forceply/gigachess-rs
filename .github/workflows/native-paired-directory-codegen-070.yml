@@ -1,0 +1,84 @@
+name: Paired directory feature codegen controls
+on:
+  push:
+    branches: [research/native-paired-directory-codegen-070]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: default, features: candidate-api}
+          - {label: foundation, features: 'candidate-api,gigachess/replay-foundation'}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RUSTFLAGS: -C target-cpu=native
+      BENCH_MS: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            benchmarks/competitive
+            scripts
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/gigachess-rs
+          ref: 202571ed15d28c2363243c727ef14aff425a81e2
+          path: paired
+          sparse-checkout: |
+            src
+            scripts
+            benchmarks/competitive
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Same pre-optional-comparator harness and exact source identities
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          test "$(git rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          test "$(git -C paired rev-parse HEAD:src)" = b420ed3dfcb00185f166e853c3c08e6683a29ec2
+          git rev-parse HEAD:src > evidence/baseline-source.txt
+          git -C paired rev-parse HEAD:src > evidence/candidate-source.txt
+          { rustc -vV; lscpu; } > evidence/environment.txt
+          # Identical historical common workload including old apply_children_full.
+          # It intentionally does not instantiate the new optional paired methods.
+          cp benchmarks/competitive/src/main.rs paired/benchmarks/competitive/src/main.rs
+          cp benchmarks/competitive/Cargo.toml paired/benchmarks/competitive/Cargo.toml
+          cp benchmarks/competitive/Cargo.lock paired/benchmarks/competitive/Cargo.lock
+          cmp benchmarks/competitive/src/main.rs paired/benchmarks/competitive/src/main.rs
+          diff -rq src paired/src > evidence/source-diff.txt || true
+          for side in baseline candidate; do
+            dir=.; if [[ "$side" == candidate ]]; then dir=paired; fi
+            cargo build --locked --release --manifest-path "$dir/benchmarks/competitive/Cargo.toml" --bin gigachess-competitive-bench --features '${{ matrix.features }}' --target-dir "$RUNNER_TEMP/$side"
+            exe="$RUNNER_TEMP/$side/release/gigachess-competitive-bench"
+            nm -C "$exe" > "evidence/$side.symbols.txt"
+            objdump -d -C "$exe" | gzip -9 > "evidence/$side.disassembly.gz"
+          done
+          cmp benchmarks/competitive/Cargo.lock paired/benchmarks/competitive/Cargo.lock
+      - name: Original unchanged benchmark control (ABBA), no address tuning
+        run: |
+          set -euo pipefail
+          for pair in baseline:1 candidate:1 candidate:2 baseline:2;do
+            side=${pair%:*};rep=${pair#*:}
+            "$RUNNER_TEMP/$side/release/gigachess-competitive-bench" > "evidence/$side-$rep.tsv" 2> "evidence/$side-$rep.validation.txt"
+          done
+          python3 - <<'PY'
+          import csv,json
+          def read(s,r):return {(x['operation'],x['case'],x['library']):float(x['median_ns']) for x in csv.DictReader(open(f'evidence/{s}-{r}.tsv'),delimiter='\t')}
+          a,b,c,d=read('baseline',1),read('candidate',1),read('candidate',2),read('baseline',2)
+          assert set(a)==set(b)==set(c)==set(d)
+          rows=[dict(operation=k[0],case=k[1],library=k[2],baseline=(a[k]+d[k])/2,candidate=(b[k]+c[k])/2,ratio=(a[k]+d[k])/(b[k]+c[k]),control=a[k]/d[k],repeat=b[k]/c[k]) for k in a]
+          json.dump(rows,open('evidence/paired.json','w'),indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optional-feature-codegen-${{ matrix.label }}
+          path: evidence/
