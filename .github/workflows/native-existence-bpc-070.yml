@@ -1,0 +1,96 @@
+name: Legal move existence same-path published B candidate control
+on:
+  push:
+    branches: [feat/qualify-native-performance-070-legal-existence]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      RUSTFLAGS: -C target-cpu=native
+      BENCH_MS: 20
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            scripts
+            tests
+            benches
+            examples
+            benchmarks/competitive/src
+            benchmarks/competitive/data
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/gigachess-rs
+          ref: 74046d5bb68a7884af65353ffa346bf6046cee0c
+          path: exact-b
+          sparse-checkout: |
+            src
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Exact move-existence count/list parity and SAN suffix contracts
+        run: |
+          cargo test --locked --release --all-features --test legal_move_existence_parity --test native_variant_events --test repetition_parity
+          cargo test --locked --test legal_move_existence_parity
+      - name: Exact sources and identical compile path against one harness
+        run: |
+          set -euo pipefail
+          root=$PWD;mkdir evidence "$RUNNER_TEMP/source" "$RUNNER_TEMP/bins"
+          test "$(git rev-parse HEAD:src)" = 8c5453c5eed02f6f40be1aab2400693bf727548b
+          test "$(git -C exact-b rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          git rev-parse HEAD:src > evidence/candidate-source.txt;git -C exact-b rev-parse HEAD:src > evidence/b-source.txt
+          { rustc -vV; lscpu; } >evidence/environment.txt
+          curl -fsSL https://static.crates.io/crates/gigachess/gigachess-0.6.0.crate -o "$RUNNER_TEMP/published.crate"
+          echo "3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77  $RUNNER_TEMP/published.crate" |sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/published.crate" -C "$RUNNER_TEMP/source"
+          cp -a "$RUNNER_TEMP/source/gigachess-0.6.0" "$RUNNER_TEMP/engine"
+          cp -a benchmarks/competitive "$RUNNER_TEMP/engine/competitive"
+          cd "$RUNNER_TEMP/engine/competitive"
+          sed -i 's@path = "../.."@path = ".."@; s/shakmaty = "=0.30.0"/shakmaty = "=0.31.0"/' Cargo.toml
+          cargo update -p shakmaty --precise 0.31.0
+          cp Cargo.lock "$root/evidence/competitive.Cargo.lock"
+          for side in published baseline candidate; do
+            src="$RUNNER_TEMP/source/gigachess-0.6.0/src"
+            if [[ "$side" == baseline ]]; then src="$root/exact-b/src"; elif [[ "$side" == candidate ]];then src="$root/src";fi
+            rm -rf "$RUNNER_TEMP/engine/src" "$RUNNER_TEMP/build"
+            cp -a "$src" "$RUNNER_TEMP/engine/src"
+            diff -qr "$src" "$RUNNER_TEMP/engine/src"
+            cargo build --locked --release --bin gigachess-competitive-bench --features candidate-api,gigachess/replay-foundation --target-dir "$RUNNER_TEMP/build"
+            cp "$RUNNER_TEMP/build/release/gigachess-competitive-bench" "$RUNNER_TEMP/bins/$side"
+            cmp Cargo.lock "$root/evidence/competitive.Cargo.lock"
+          done
+      - name: Same-host P B C C B P complete timed matrix and independent controls
+        run: |
+          set -euo pipefail
+          for pair in published:1 baseline:1 candidate:1 candidate:2 baseline:2 published:2;do
+            side=${pair%:*};rep=${pair#*:};exe="$RUNNER_TEMP/bins/$side"
+            "$exe" >"evidence/$side-$rep.tsv" 2>"evidence/$side-$rep.validation.txt"
+            "$exe" --snapshot-batch >"evidence/$side-$rep.snapshot.tsv"
+            "$exe" --sizes >"evidence/$side-$rep.sizes.txt"
+            for lib in giga shakmaty cozy chess ultra ferrum;do for _ in {1..10};do "$exe" "--cold-$lib";done >"evidence/$side-$rep.cold-$lib.txt";done
+          done
+          for comparison in baseline published;do
+            mkdir "evidence/$comparison-vs-candidate"
+            for rep in 1 2;do
+              for f in "evidence/$comparison-$rep."*;do cp "$f" "evidence/$comparison-vs-candidate/${f##*/}";done
+              for f in "evidence/candidate-$rep."*;do cp "$f" "evidence/$comparison-vs-candidate/${f##*/}";done
+              if [[ "$comparison" == published ]];then for f in "evidence/$comparison-vs-candidate/published-$rep."*;do mv "$f" "${f/published-$rep./baseline-$rep.}";done;fi
+            done
+            python scripts/native-performance-070-summary.py "evidence/$comparison-vs-candidate"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legal-existence-bpc-${{ matrix.os }}
+          path: evidence/

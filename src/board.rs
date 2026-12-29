@@ -1085,6 +1085,29 @@ impl Board {
         counter.count
     }
 
+    /// Whether the position has at least one strictly legal chess move.
+    /// Uses the same generator and legal target masks as count_legal_moves,
+    /// but stops after a nonempty target group. No move list allocation and
+    /// no reliance on the possibly stale cached checkers. A null analysis
+    /// pass is not a legal chess reply and does not count.
+    #[inline(always)]
+    pub fn has_legal_moves(&self) -> bool {
+        struct Any(bool);
+        impl MoveSink for Any {
+            #[inline(always)] fn push_targets(&mut self, _from:u8, targets:u64) { self.0 |= targets != 0; }
+            #[inline(always)] fn push_pawn_targets_offset(&mut self, targets:u64, _offset:i8) { self.0 |= targets != 0; }
+            #[inline(always)] fn push_pawn_promotions_offset(&mut self, targets:u64, _offset:i8) { self.0 |= targets != 0; }
+            #[inline(always)] fn push_one(&mut self, _mv:Move) { self.0 = true; }
+        }
+        let mut sink = Any(false);
+        if self.turn() == Color::White {
+            self.generate_moves_templated::<true, true, _, _>(&mut sink, |s| s.0);
+        } else {
+            self.generate_moves_templated::<false, true, _, _>(&mut sink, |s| s.0);
+        }
+        sink.0
+    }
+
     /// Generic move generation into any `MoveSink` (D2: `generate_moves_into<S:MoveSink>`).
     ///
     /// Dispatch wrapper (close-gap D2, task 3.1): keeps the public API and
@@ -1094,14 +1117,14 @@ impl Board {
     pub fn generate_moves_into<S: MoveSink>(&self, sink: &mut S) {
         if cfg!(any()) && !self.is_chess960() && self.rights_raw() == 0 && self.ep == NO_EP {
             if self.turn() == Color::White {
-                self.generate_moves_templated::<true, false, S>(sink);
+                self.generate_moves_templated::<true, false, S, _>(sink, |_| false);
             } else {
-                self.generate_moves_templated::<false, false, S>(sink);
+                self.generate_moves_templated::<false, false, S, _>(sink, |_| false);
             }
         } else if self.turn() == Color::White {
-            self.generate_moves_templated::<true, true, S>(sink);
+            self.generate_moves_templated::<true, true, S, _>(sink, |_| false);
         } else {
-            self.generate_moves_templated::<false, true, S>(sink);
+            self.generate_moves_templated::<false, true, S, _>(sink, |_| false);
         }
     }
 
@@ -1109,14 +1132,14 @@ impl Board {
     fn generate_moves_cached<S: MoveSink>(&self, sink: &mut S) {
         if cfg!(any()) && !self.is_chess960() && self.rights_raw() == 0 && self.ep == NO_EP {
             if self.turn() == Color::White {
-                self.generate_moves_templated::<true, false, S>(sink);
+                self.generate_moves_templated::<true, false, S, _>(sink, |_| false);
             } else {
-                self.generate_moves_templated::<false, false, S>(sink);
+                self.generate_moves_templated::<false, false, S, _>(sink, |_| false);
             }
         } else if self.turn() == Color::White {
-            self.generate_moves_templated::<true, true, S>(sink);
+            self.generate_moves_templated::<true, true, S, _>(sink, |_| false);
         } else {
-            self.generate_moves_templated::<false, true, S>(sink);
+            self.generate_moves_templated::<false, true, S, _>(sink, |_| false);
         }
     }
 
@@ -1126,9 +1149,10 @@ impl Board {
     /// (monomorphised ×2 per sink, `LTO=fat`).
     #[cfg_attr(debug_assertions, inline(never))]
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn generate_moves_templated<const WHITE: bool, const SPECIAL: bool, S: MoveSink>(
+    fn generate_moves_templated<const WHITE: bool, const SPECIAL: bool, S: MoveSink, F: Fn(&S) -> bool>(
         &self,
         sink: &mut S,
+        stop: F,
     ) {
         let us = self.turn();
         let them = us.other();
@@ -1294,6 +1318,7 @@ impl Board {
         {
             let king_targets = KING_ATT[ksq as usize] & !self.occ[ui] & !danger;
             sink.push_targets(ksq, king_targets);
+            if stop(sink) { return; }
         }
 
         let (checkers, pinned_hv, pinned_diag) = {
@@ -1331,6 +1356,7 @@ impl Board {
                     let from = pop_lsb(&mut p);
                     let t = KNIGHT_ATT[from as usize] & !self.occ[ui] & allowed;
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
             }
             {
@@ -1339,6 +1365,7 @@ impl Board {
                     let from = pop_lsb(&mut p);
                     let t = attacks::bishop_attacks(from, occ) & !self.occ[ui] & allowed;
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
             }
             {
@@ -1347,6 +1374,7 @@ impl Board {
                     let from = pop_lsb(&mut p);
                     let t = attacks::rook_attacks(from, occ) & !self.occ[ui] & allowed;
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
             }
         } else {
@@ -1358,6 +1386,7 @@ impl Board {
                     let from = pop_lsb(&mut p);
                     let t = KNIGHT_ATT[from as usize] & !self.occ[ui] & allowed;
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
             }
 
@@ -1371,6 +1400,7 @@ impl Board {
                     let from = pop_lsb(&mut p);
                     let t = attacks::bishop_attacks(from, occ) & !self.occ[ui] & allowed;
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
                 // Pinned diagonally: only along pin_line (LINE[king][from]).
                 let mut p = bq & pinned_diag;
@@ -1381,6 +1411,7 @@ impl Board {
                         & allowed
                         & crate::bitboard::LINE[ksq as usize][from as usize];
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
             }
 
@@ -1393,6 +1424,7 @@ impl Board {
                     let from = pop_lsb(&mut p);
                     let t = attacks::rook_attacks(from, occ) & !self.occ[ui] & allowed;
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
                 let mut p = rq & pinned_hv;
                 while p != 0 {
@@ -1402,6 +1434,7 @@ impl Board {
                         & allowed
                         & crate::bitboard::LINE[ksq as usize][from as usize];
                     sink.push_targets(from, t);
+                    if stop(sink) { return; }
                 }
             }
         }
@@ -1413,6 +1446,7 @@ impl Board {
             pinned_diag,
             ksq,
         );
+        if stop(sink) { return; }
 
         // Castling is only possible when not in check.
         if SPECIAL && checkers == 0 {

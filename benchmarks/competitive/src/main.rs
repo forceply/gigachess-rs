@@ -586,6 +586,15 @@ fn corpus(label: &str, real: Option<&str>) {
     row!("polyglot_key",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("polyglot_recompute",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist_full());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("repetition_key",label,positions,"giga"=>||{for b in &gb{bb(b.repetition_key());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::Legal));}});
+    // Same existing public SAN suffix API in every arm. Count parity is
+    // independently checked, with raw real/seeded checked-position frequency.
+    let checked:Vec<_>=gb.iter().filter(|b| b.in_check()).collect();
+    let mates=checked.iter().filter(|b|b.count_legal_moves()==0).count();
+    for b in &gb {assert_eq!(san::check_mate_suffix(b),if b.in_check(){Some(if b.count_legal_moves()==0{'#'}else{'+'})}else{None});}
+    eprintln!("Suffix frequency ({label}): {} checked / {} mates of {positions} positions",checked.len(),mates);
+    row!("corpus_mate_suffix",label,positions,"giga"=>||{for b in &gb{bb(san::check_mate_suffix(b));}});
+    if !checked.is_empty(){row!("checked_mate_suffix",label,checked.len() as u64,"giga"=>||{for b in &checked{bb(san::check_mate_suffix(b));}});}
+
     row!("corpus_count",label,positions,"giga"=>||{for b in &gb{bb(b.count_legal_moves());}},"shakmaty"=>||{for b in &sb{bb(b.legal_moves().len());}},"cozy"=>||{for b in &cb{bb(cozy_count(b));}},"chess"=>||{for b in &jb{bb(chess::MoveGen::new_legal(b).len());}},"ultra"=>||{for b in &ub{bb(ultra::count_legal_moves(b));}},"ferrum"=>||{for b in &fb{bb(b.generate_moves_count());}});
     row!("corpus_materialize",label,positions,"giga"=>||{for b in &gb{bb(b.legal_moves());}},"shakmaty"=>||{for b in &sb{bb(b.legal_moves());}},"cozy"=>||{for b in &cb{bb(cozy_list(b));}},"chess"=>||{for b in &jb{bb(jordan_list(b));}},"ultra"=>||{for b in &ub{bb(ultra_list(b));}},"ferrum"=>||{for b in &fb{bb(b.generate_moves());}});
     #[cfg(feature = "candidate-api")]
