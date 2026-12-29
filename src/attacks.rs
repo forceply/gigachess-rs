@@ -220,7 +220,18 @@ pub fn rook_attacks(sq: u8, occ: u64) -> u64 {
 
         // SAFETY: generated descriptor offsets are validated by exhaustive
         // blocker enumeration; the mask/magic shift bounds the index.
+        #[cfg(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext"))]
         return unsafe { *static_sliders::ROOK_DATA.get_unchecked(idx) };
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext")))]
+        {
+            // The build generator exhaustively reconstructs each dense slot
+            // from its local byte ordinal and independently checked offset.
+            // Bounds derive from checked square descriptor and the generated
+            // mask/magic index as in the prior dense lookup.
+            let ordinal = unsafe { *static_sliders::ROOK_DATA.get_unchecked(idx) };
+            let base = static_sliders::ROOK_UNIQUE_OFFSETS[sq as usize] as usize;
+            return unsafe { *static_sliders::ROOK_UNIQUE.get_unchecked(base + ordinal as usize) };
+        }
     }
 }
 
@@ -253,7 +264,18 @@ pub fn bishop_attacks(sq: u8, occ: u64) -> u64 {
 
         // SAFETY: generated descriptor offsets are validated by exhaustive
         // blocker enumeration; the mask/magic shift bounds the index.
+        #[cfg(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext"))]
         return unsafe { *static_sliders::BISHOP_DATA.get_unchecked(idx) };
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2", feature = "pext")))]
+        {
+            // The build generator exhaustively reconstructs each dense slot
+            // from its local byte ordinal and independently checked offset.
+            // Bounds derive from checked square descriptor and the generated
+            // mask/magic index as in the prior dense lookup.
+            let ordinal = unsafe { *static_sliders::BISHOP_DATA.get_unchecked(idx) };
+            let base = static_sliders::BISHOP_UNIQUE_OFFSETS[sq as usize] as usize;
+            return unsafe { *static_sliders::BISHOP_UNIQUE.get_unchecked(base + ordinal as usize) };
+        }
     }
 }
 

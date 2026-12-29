@@ -1,0 +1,84 @@
+name: Native 0.7 portable magic ordinal table candidate
+on:
+  push:
+    branches: [feat/qualify-native-performance-070-magic-ordinal]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, mode: portable, flags: '', features: 'candidate-api'}
+          - {os: ubuntu-latest, mode: native, flags: '-C target-cpu=native', features: 'candidate-api'}
+          - {os: ubuntu-24.04-arm, mode: native, flags: '-C target-cpu=native', features: 'candidate-api'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: ${{ matrix.flags }}
+      BENCH_MS: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+            benchmarks/competitive/src
+            benchmarks/competitive/data
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Immutable release source and runner fingerprints
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/candidate.txt
+          rustc -vV > evidence/environment.txt
+          uname -a >> evidence/environment.txt
+          (lscpu || sysctl -a | grep -E 'hw.(model|machine|ncpu|memsize)|machdep.cpu') >> evidence/environment.txt 2>/dev/null || true
+          echo 'mode=${{ matrix.mode }} flags=${{ matrix.flags }} features=${{ matrix.features }}' >> evidence/environment.txt
+          python -c 'import hashlib,pathlib; p=pathlib.Path("benchmarks/competitive/data/lichess-2013-01-first300.uci"); assert hashlib.sha256(p.read_bytes()).hexdigest()=="8c286bb3ce9432389232d2ac8669e69a5a189b42f23a453f4194fd98b4548e40"'
+          git merge-base --is-ancestor 7bb04766afe500da81a54acd2f20998c32208ec5 HEAD
+          mkdir -p published/gigachess-0.6.0
+          git archive 7bb04766afe500da81a54acd2f20998c32208ec5 -- src build.rs Cargo.toml Cargo.lock README.md LICENSE vendor benches examples tests scripts/own_magics.rs | tar -x -C published/gigachess-0.6.0
+          echo 7bb04766afe500da81a54acd2f20998c32208ec5 > evidence/control.txt
+          git diff 7bb04766afe500da81a54acd2f20998c32208ec5 -- src build.rs > evidence/source-diff.patch
+      - name: Build same harness against candidate and published baseline
+        run: |
+          cp -r benchmarks/competitive published/gigachess-0.6.0/competitive
+          sed -i.bak 's@path = "../.."@path = ".."@' published/gigachess-0.6.0/competitive/Cargo.toml
+          rm published/gigachess-0.6.0/competitive/Cargo.toml.bak
+          cargo build --locked --release --bin gigachess-competitive-bench --manifest-path benchmarks/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/candidate
+          cargo build --locked --release --bin gigachess-competitive-bench --manifest-path published/gigachess-0.6.0/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/baseline
+      - name: Complete portable and all-feature parity including all blocker subsets
+        run: |
+          cargo test --locked --release --no-default-features
+          cargo test --locked --release --all-features
+          find target/candidate -name static_sliders.rs -exec wc -c {} \; > evidence/generated-table-size.txt
+          find target/baseline -name static_sliders.rs -exec wc -c {} \; >> evidence/generated-table-size.txt
+      - name: Full paired peer matrix and independent baseline A/A2 calibration
+        run: |
+          ext=""; if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          for pair in baseline:1 candidate:1 candidate:2 baseline:2; do
+            side=${pair%:*}; round=${pair#*:}; exe="target/$side/release/gigachess-competitive-bench$ext"
+            "$exe" > "evidence/$side-$round.tsv" 2> "evidence/$side-$round.validation.txt" || { cat "evidence/$side-$round.validation.txt"; exit 1; }
+            "$exe" --snapshot-batch > "evidence/$side-$round.snapshot.tsv"
+            for lib in giga shakmaty cozy chess ultra ferrum; do
+              for _ in {1..10}; do "$exe" "--cold-$lib"; done > "evidence/$side-$round.cold-$lib.txt"
+            done
+            "$exe" --sizes > "evidence/$side-$round.sizes.txt"
+          done
+          python scripts/native-performance-070-summary.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-magic-ordinal-070-${{ matrix.os }}-${{ matrix.mode }}
+          path: evidence/

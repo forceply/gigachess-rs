@@ -69,14 +69,70 @@ fn table(w: &mut impl Write, name: &str, diag: bool, magics: &[u64; 64], pext: b
         "pub static {name}_DESC: [(u64,u64,u32,usize);64] = {desc:?};"
     )
     .unwrap();
-    writeln!(w, "pub static {name}_DATA: [u64;{}] = [", data.len()).unwrap();
-    for chunk in data.chunks(8) {
-        for x in chunk {
-            write!(w, "{x},").unwrap();
+    if pext {
+        writeln!(w, "pub static {name}_DATA: [u64;{}] = [", data.len()).unwrap();
+        for chunk in data.chunks(8) {
+            for x in chunk {
+                write!(w, "{x},").unwrap();
+            }
+            writeln!(w).unwrap();
         }
-        writeln!(w).unwrap();
+        writeln!(w, "];").unwrap();
+    } else {
+        // Independent square-local dictionary of exact ray masks from our
+        // own generator. Each of four rays contributes only its visible
+        // endpoint; a square has fewer than 256 unique attack masks.
+        // Retain zero for any unreachable magic-index holes.
+        let mut bytes = Vec::with_capacity(data.len());
+        let mut unique = Vec::<u64>::new();
+        let mut offsets = [0u16; 64];
+        for (sq, &(_, _, shift, base)) in desc.iter().enumerate() {
+            assert_eq!(base, bytes.len());
+            offsets[sq] = u16::try_from(unique.len()).unwrap();
+            let mut local = vec![0u64];
+            for &attack in &data[base..base + (1usize << (64 - shift))] {
+                let ordinal = match local.iter().position(|&a| a == attack) {
+                    Some(i) => i,
+                    None => {
+                        let i = local.len();
+                        local.push(attack);
+                        i
+                    }
+                };
+                bytes.push(
+                    u8::try_from(ordinal).expect("square-local attack dictionary exceeds byte"),
+                );
+            }
+            unique.extend_from_slice(&local);
+        }
+        // Validate every dense entry, including unused index holes, before emission.
+        for (sq, &(_, _, shift, base)) in desc.iter().enumerate() {
+            for i in base..base + (1usize << (64 - shift)) {
+                assert_eq!(unique[offsets[sq] as usize + bytes[i] as usize], data[i]);
+            }
+        }
+        writeln!(
+            w,
+            "pub static {name}_UNIQUE_OFFSETS: [u16;64] = {offsets:?};"
+        )
+        .unwrap();
+        writeln!(w, "pub static {name}_DATA: [u8;{}] = [", bytes.len()).unwrap();
+        for chunk in bytes.chunks(32) {
+            for x in chunk {
+                write!(w, "{x},").unwrap();
+            }
+            writeln!(w).unwrap();
+        }
+        writeln!(w, "];").unwrap();
+        writeln!(w, "pub static {name}_UNIQUE: [u64;{}] = [", unique.len()).unwrap();
+        for chunk in unique.chunks(8) {
+            for x in chunk {
+                write!(w, "{x},").unwrap();
+            }
+            writeln!(w).unwrap();
+        }
+        writeln!(w, "];").unwrap();
     }
-    writeln!(w, "];").unwrap();
 }
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
