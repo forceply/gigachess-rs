@@ -1,0 +1,169 @@
+name: Optional published consumer PGO held-out qualification
+on:
+  push:
+    branches: [feat/qualify-consumer-pgo]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        allocation: [a, b]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/plybyte
+          ref: c1e48a94d69cf13ce845af015b51bbe142011088
+          path: consumers
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Exact source, lock, and unprofiled/instrumented consumer builds
+        run: |
+          set -euo pipefail
+          mkdir evidence; git rev-parse HEAD > evidence/candidate.txt; git rev-parse HEAD:src > evidence/source-tree.txt
+          git -C consumers rev-parse HEAD > evidence/consumer.txt
+          { rustc -vV; lscpu; free -m; } > evidence/environment.txt
+          rustup component add llvm-tools-preview
+          host=$(rustc -vV | sed -n 's/^host: //p'); echo "HOST=$host" >> "$GITHUB_ENV"
+          manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock
+          cp "$lock" evidence/original.Cargo.lock
+          python3 - "$lock" <<'PY'
+          import tomllib,sys
+          p=tomllib.load(open(sys.argv[1],'rb'))['package']
+          expected={'gigachess':('0.6.0','3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77'),'chessdb':('0.5.0','24e2f57de6b29ffaa7cb43b5bca9afb8718a28c8cc5dbad07f354d1e3bb84682'),'cbvault':('0.9.1','eeb1775bcda476d61b20f8e2b016bed8feb896fd2f700705c0c6dc567e1272d7'),'scidvault':('0.3.0','8aac1e7295cb14af2f3a6c5c3fe6d93bc4e931249f26279a71442a0c4608dfb1')}
+          for name,(v,h) in expected.items():
+              rows=[x for x in p if x['name']==name]; assert len(rows)==1 and rows[0]['version']==v and rows[0]['checksum']==h,(name,rows)
+          assert not any(x.get('source','').startswith('git+') for x in p)
+          PY
+          cargo tree --locked --manifest-path "$manifest" -i gigachess > evidence/single-engine.txt
+          cargo build --locked --release --manifest-path "$manifest" --target "$host" --bin fixture --bin real_driver_compare --target-dir "$RUNNER_TEMP/unprofiled"
+          mkdir "$RUNNER_TEMP/pgo-data"
+          RUSTFLAGS="-Cprofile-generate=$RUNNER_TEMP/pgo-data" cargo build --locked --release --manifest-path "$manifest" --target "$host" --bin real_driver_compare --target-dir "$RUNNER_TEMP/instrumented"
+          cmp "$lock" evidence/original.Cargo.lock
+      - name: Disjoint frozen training and measured real corpus
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq zstd time
+          mkdir -p "$RUNNER_TEMP/corpus"
+          ARC="$RUNNER_TEMP/corpus/lichess_2013-01.pgn.zst"
+          curl -fsSL --retry 3 -o "$ARC" https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst
+          echo "aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635  $ARC" | sha256sum -c -
+          FEB="$RUNNER_TEMP/corpus/lichess_2013-02.pgn.zst"
+          curl -fsSL --retry 3 -o "$FEB" https://database.lichess.org/standard/lichess_db_standard_rated_2013-02.pgn.zst
+          echo "c136acdf343293c45252906fee91e3b561fb26a936979f52dbe04bb649a2fd86  $FEB" | sha256sum -c -
+          python3 - "$ARC" "$FEB" "$RUNNER_TEMP/corpus" <<'PY'
+          import hashlib, subprocess, sys, pathlib
+          jan,feb,out=sys.argv[1:]; out=pathlib.Path(out); seen=set()
+          def records(arc):
+              proc=subprocess.Popen(['zstd','-dc',arc],stdout=subprocess.PIPE); buf=[]
+              for line in proc.stdout:
+                  if line.startswith(b'[Event ') and buf:yield b''.join(buf); buf=[]
+                  if not buf and not line.strip():continue
+                  buf.append(line)
+              if buf:yield b''.join(buf)
+              assert proc.wait()==0
+          counts={}
+          def save(stream,ranges):
+              for name,start,stop in ranges:
+                  assert start==0 or name=='test'
+              handles={name:(out/(name+'.pgn')).open('wb') for name,_,_ in ranges}; n=0
+              for index,data in enumerate(stream):
+                  n=index+1
+                  for name,start,stop in ranges:
+                      if start<=index<stop:
+                          digest=hashlib.sha256(data).digest(); assert digest not in seen,'duplicate game across partitions'; seen.add(digest); handles[name].write(data); counts[name]=counts.get(name,0)+1
+              for f in handles.values(): f.close()
+              return n
+          assert save(records(jan),[('train',0,4096),('test',4096,29096)])==121332
+          save(records(feb),[('test-feb',0,25000)])
+          assert counts=={'train':4096,'test':25000,'test-feb':25000},counts
+          print(counts,'no exact record duplicates')
+          PY
+          sha256sum "$RUNNER_TEMP/corpus/"*.pgn > evidence/corpus.sha256
+          BIN="$RUNNER_TEMP/unprofiled/$HOST/release"
+          "$BIN/real_driver_compare" pgn-stream "$RUNNER_TEMP/corpus/train.pgn" "$RUNNER_TEMP/traincanonical" 4096 3 > evidence/train-canonical.json
+          "$BIN/real_driver_compare" pgn-stream "$RUNNER_TEMP/corpus/test.pgn" "$RUNNER_TEMP/testcanonical" 25000 3 > evidence/test-canonical.json
+          "$BIN/real_driver_compare" pgn-stream "$RUNNER_TEMP/corpus/test-feb.pgn" "$RUNNER_TEMP/test-febcanonical" 25000 3 > evidence/test-feb-canonical.json
+          sha256sum "$RUNNER_TEMP/traincanonical/export.pgn" "$RUNNER_TEMP/testcanonical/export.pgn" "$RUNNER_TEMP/test-febcanonical/export.pgn" > evidence/canonical-corpus.sha256
+          rm -f "$ARC" "$FEB"
+      - name: Train complete driver applications on only the disjoint training games
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/instrumented/$HOST/release/real_driver_compare"
+          for mode in pgn-stream pgn-resident pgn-disk scidvault compact balanced extended; do
+            LLVM_PROFILE_FILE="$RUNNER_TEMP/pgo-data/%m-%p.profraw" "$BIN" "$mode" "$RUNNER_TEMP/traincanonical/export.pgn" "$RUNNER_TEMP/train-$mode" 4096 3 > "evidence/train-$mode.json"
+            rm -rf "$RUNNER_TEMP/train-$mode"
+          done
+          LLVM="$(rustc --print sysroot)/lib/rustlib/$HOST/bin/llvm-profdata"
+          "$LLVM" merge -o "$RUNNER_TEMP/driver.profdata" "$RUNNER_TEMP/pgo-data"
+          sha256sum "$RUNNER_TEMP/driver.profdata" > evidence/profile.sha256
+          "$LLVM" show --all-functions --counts --function=gigachess "$RUNNER_TEMP/driver.profdata" > evidence/giga-function-profile.txt
+          ls -l "$RUNNER_TEMP/driver.profdata" >> evidence/profile.sha256
+          manifest=consumers/research/current-driver-bench/Cargo.toml
+          test -s "$RUNNER_TEMP/driver.profdata"
+          "$LLVM" --version > evidence/llvm-profdata-version.txt
+          cmp consumers/research/current-driver-bench/Cargo.lock evidence/original.Cargo.lock
+          RUSTFLAGS="-Cprofile-use=$RUNNER_TEMP/driver.profdata" cargo build --locked --release --manifest-path "$manifest" --target "$HOST" --bin real_driver_compare --target-dir "$RUNNER_TEMP/profiled" 2>&1 | tee evidence/profile-build.log
+          cmp consumers/research/current-driver-bench/Cargo.lock evidence/original.Cargo.lock
+          rm -rf "$RUNNER_TEMP/instrumented" "$RUNNER_TEMP/pgo-data"
+          for build in unprofiled profiled; do size "$RUNNER_TEMP/$build/$HOST/release/real_driver_compare"; done > evidence/binary-size.txt
+      - name: Held-out paired identical output, original release versus application PGO
+        run: |
+          set -euo pipefail
+          for corpus in test test-feb; do
+            for mode in pgn-stream pgn-resident pgn-disk scidvault compact balanced extended; do
+              case="$corpus-$mode"
+              order=(baseline:1 candidate:1 candidate:2 baseline:2)
+              if [[ '${{ matrix.allocation }}' = b ]]; then order=(candidate:1 baseline:1 baseline:2 candidate:2); fi
+              for pair in "${order[@]}"; do
+                side=${pair%:*}; rep=${pair#*:}; build=unprofiled; if [[ "$side" == candidate ]]; then build=profiled; fi
+                work="$RUNNER_TEMP/$case-$side-$rep"; mkdir "$work"
+                /usr/bin/time -v -o "evidence/$case-$side-$rep.time.txt" "$RUNNER_TEMP/$build/$HOST/release/real_driver_compare" "$mode" "$RUNNER_TEMP/${corpus}canonical/export.pgn" "$work" 25000 15 > "evidence/$case-$side-$rep.json"
+                if [[ -f "$work/export.pgn" ]]; then sha256sum "$work/export.pgn" | cut -d' ' -f1 > "evidence/$case-$side-$rep.export.sha256"; fi
+                rm -rf "$work"
+              done
+              if [[ -f "evidence/$case-baseline-1.export.sha256" ]]; then
+                for k in baseline-2 candidate-1 candidate-2; do cmp "evidence/$case-baseline-1.export.sha256" "evidence/$case-$k.export.sha256"; done
+              fi
+            done
+          done
+          # Untrained synthetic CBVault fixtures guard unseen code paths.
+          for family in classic native; do
+            "$RUNNER_TEMP/unprofiled/$HOST/release/fixture" "$family" 25000 > "evidence/$family-source.txt"
+            source=$(cat "evidence/$family-source.txt")
+            find "$(dirname "$source")" -type f -print0 | sort -z | xargs -0 sha256sum > "evidence/$family-corpus.sha256"
+            for pair in "${order[@]}"; do
+              side=${pair%:*}; rep=${pair#*:}; build=unprofiled; if [[ "$side" == candidate ]]; then build=profiled; fi
+              work="$RUNNER_TEMP/$family-$side-$rep"; mkdir "$work"
+              /usr/bin/time -v -o "evidence/$family-cbvault-$side-$rep.time.txt" "$RUNNER_TEMP/$build/$HOST/release/real_driver_compare" cbvault "$source" "$work" 25000 15 > "evidence/$family-cbvault-$side-$rep.json"
+              rm -rf "$work"
+            done
+          done
+          python3 scripts/consumer-pgo-paired.py evidence
+          # No library change. This is an application compiler diagnostic, not
+          # a publishable GigaChess benchmark result or optimization claim.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consumer-pgo-${{ matrix.os }}-${{ matrix.allocation }}
+          path: evidence/
