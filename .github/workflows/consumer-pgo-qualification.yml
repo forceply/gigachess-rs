@@ -1,7 +1,7 @@
-name: Optional published consumer PGO held-out qualification
+name: Optional consumer PGO mixed-training held-out qualification
 on:
   push:
-    branches: [feat/qualify-consumer-pgo]
+    branches: [feat/qualify-consumer-pgo-mixed]
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,7 +61,12 @@ jobs:
           assert all(x['version']=='0.9.1' and x['source']==fixture_source for x in git_rows),git_rows
           PY
           cargo tree --locked --manifest-path "$manifest" -i gigachess > evidence/single-engine.txt
-          cargo build --locked --release --manifest-path "$manifest" --target "$host" --bin fixture --bin real_driver_compare --target-dir "$RUNNER_TEMP/unprofiled"
+          # Create an additional owned synthetic TRAINING fixture generator only.
+          # The original timed real_driver_compare and held-out fixture remain unchanged.
+          python3 scripts/consumer-pgo-training-fixture.py consumers/research/current-driver-bench/src/bin
+          git -C consumers diff --exit-code
+          sha256sum consumers/research/current-driver-bench/src/bin/{fixture,pgo_training_fixture,real_driver_compare}.rs > evidence/harness-source.sha256
+          cargo build --locked --release --manifest-path "$manifest" --target "$host" --bin fixture --bin pgo_training_fixture --bin real_driver_compare --target-dir "$RUNNER_TEMP/unprofiled"
           mkdir "$RUNNER_TEMP/pgo-data"
           RUSTFLAGS="-Cprofile-generate=$RUNNER_TEMP/pgo-data" cargo build --locked --release --manifest-path "$manifest" --target "$host" --bin real_driver_compare --target-dir "$RUNNER_TEMP/instrumented"
           cmp "$lock" evidence/original.Cargo.lock
@@ -119,6 +124,15 @@ jobs:
             LLVM_PROFILE_FILE="$RUNNER_TEMP/pgo-data/%m-%p.profraw" "$BIN" "$mode" "$RUNNER_TEMP/traincanonical/export.pgn" "$RUNNER_TEMP/train-$mode" 4096 3 > "evidence/train-$mode.json"
             rm -rf "$RUNNER_TEMP/train-$mode"
           done
+          # Distinct 8,192-game training fixtures per binary family; neither
+          # the PGN held-outs nor the original CBVault fixture are trained on.
+          for family in classic native; do
+            "$RUNNER_TEMP/unprofiled/$HOST/release/pgo_training_fixture" "$family" 8192 > "evidence/train-$family-source.txt"
+            source=$(cat "evidence/train-$family-source.txt")
+            find "$(dirname "$source")" -type f -print0 | sort -z | xargs -0 sha256sum > "evidence/train-$family-corpus.sha256"
+            LLVM_PROFILE_FILE="$RUNNER_TEMP/pgo-data/%m-%p.profraw" "$BIN" cbvault "$source" "$RUNNER_TEMP/train-$family" 8192 3 > "evidence/train-$family-cbvault.json"
+            rm -rf "$RUNNER_TEMP/train-$family"
+          done
           LLVM="$(rustc --print sysroot)/lib/rustlib/$HOST/bin/llvm-profdata"
           "$LLVM" merge -o "$RUNNER_TEMP/driver.profdata" "$RUNNER_TEMP/pgo-data"
           sha256sum "$RUNNER_TEMP/driver.profdata" > evidence/profile.sha256
@@ -152,7 +166,7 @@ jobs:
               fi
             done
           done
-          # Untrained synthetic CBVault fixtures guard unseen code paths.
+          # The original synthetic fixture remains held out from training.
           for family in classic native; do
             "$RUNNER_TEMP/unprofiled/$HOST/release/fixture" "$family" 25000 > "evidence/$family-source.txt"
             source=$(cat "evidence/$family-source.txt")
@@ -170,5 +184,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: consumer-pgo-${{ matrix.os }}-${{ matrix.allocation }}
+          name: consumer-pgo-mixed-${{ matrix.os }}-${{ matrix.allocation }}
           path: evidence/
