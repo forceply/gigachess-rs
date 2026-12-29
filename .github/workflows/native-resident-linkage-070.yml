@@ -1,7 +1,7 @@
-name: Native 0.7 resident prepared opening linkage attribution
+name: Native 0.7 resident prepared opening narrow FEN attribution
 on:
   push:
-    branches: [research/native-performance-070-resident-linkage]
+    branches: [research/native-performance-070-resident-narrow]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
       - name: Same pinned harness with separate prepared statistics, registry/path/source controls
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:src)" = bb1817a7f9c9c399746c98cd7e95e123987b037a
+          test "$(git rev-parse HEAD:src)" = 335a1653344580b89bc60d0e3bf9903b9278d6fc
           mkdir evidence; git rev-parse HEAD > evidence/candidate.txt; git rev-parse HEAD:src > evidence/source-tree.txt
           git -C consumers rev-parse HEAD > evidence/consumer.txt
           { rustc -vV; lscpu; free -m; } > evidence/environment.txt
@@ -48,7 +48,7 @@ jobs:
           root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock
           cp "$lock" evidence/original.Cargo.lock
           cargo build --locked --release --manifest-path "$manifest" --bin real_driver_compare --target-dir "$RUNNER_TEMP/base-build"
-          # A: exact registry package; B: identical published archive from an absolute path.
+          # A: exact registry package; B: frozen selected source from same absolute path.
           mkdir -p "$RUNNER_TEMP/engine"; curl -fsSL https://static.crates.io/crates/gigachess/gigachess-0.6.0.crate -o "$RUNNER_TEMP/base.crate"
           echo "3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77  $RUNNER_TEMP/base.crate" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/base.crate" -C "$RUNNER_TEMP/engine"
@@ -63,6 +63,9 @@ jobs:
           g=[x for x in b if x['name']=='gigachess']; assert len(g)==1 and g[0]['version']=='0.6.0' and 'source' not in g[0]
           PY
           (cd "$path"; find src -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/path-published-source.sha256
+          git fetch --no-tags origin 7bb04766afe500da81a54acd2f20998c32208ec5
+          test "$(git rev-parse FETCH_HEAD:src)" = bb1817a7f9c9c399746c98cd7e95e123987b037a
+          rm -rf "$path/src"; git archive FETCH_HEAD src | tar -x -C "$path"
           cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --bin real_driver_compare --target-dir "$RUNNER_TEMP/path-build"
           # C: same path, same normalized Cargo manifest, same lock, only production src replaced.
           diff -q "$path/build.rs" "$root/build.rs"
@@ -103,7 +106,7 @@ jobs:
           "$RUNNER_TEMP/base-build/release/real_driver_compare" pgn-stream "$PGN" "$RUNNER_TEMP/canonical" 100000 3 > evidence/input-projection.json
           sha256sum "$RUNNER_TEMP/canonical/export.pgn" > evidence/canonical-source.sha256
           rm -f "$ARC"
-      - name: Three source/identity arms, three balanced blocks with exact output parity
+      - name: Three source arms, three balanced blocks with exact output parity
         run: |
           set -euo pipefail
           for block in {1..3}; do
@@ -143,5 +146,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-selected-resident-linkage-070-${{ matrix.allocation }}
+          name: native-selected-resident-narrow-070-${{ matrix.allocation }}
           path: evidence/
