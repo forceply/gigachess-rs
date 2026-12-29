@@ -3550,6 +3550,23 @@ impl Board {
     fn independent_ordinary<const EVENT: bool>(
         &mut self, mv: Move, side: Color, role: usize, enemy: u64,
     ) -> Option<crate::move_event::MoveEvent> {
+        if EVENT {
+            return Some(self.independent_ordinary_event(mv, side, role, enemy));
+        }
+        // No event requested: retain the exact existing six-plane capture path.
+        if enemy != 0 {
+            for plane in &mut self.roles { *plane &= !enemy; }
+            self.occ[side.other().index()] &= !enemy;
+        }
+        self.update_ordinary_state(side, mv.from(), mv.to(), role, enemy);
+        None
+    }
+
+    #[cfg(feature = "replay-foundation")]
+    #[inline(always)]
+    fn independent_ordinary_event(
+        &mut self, mv: Move, side: Color, role: usize, enemy: u64,
+    ) -> crate::move_event::MoveEvent {
         use crate::move_event::{CapturedPiece, MoveAction, MoveEvent};
         const ROLES: [Role; 6] = [Role::Pawn, Role::Knight, Role::Bishop,
             Role::Rook, Role::Queen, Role::King];
@@ -3557,26 +3574,16 @@ impl Board {
         let to = mv.to();
         let them = side.other();
         let captured = if enemy != 0 {
-            if EVENT {
-                let victim = self.certified_role_at::<true>(to.0, them);
-                self.roles[victim] &= !enemy;
-                self.occ[them.index()] &= !enemy;
-                Some(CapturedPiece { square: to, piece: Piece::new(them, ROLES[victim]) })
-            } else {
-                // D06B: clearing all six role planes avoids a victim lookup
-                // when no event is requested.
-                for plane in &mut self.roles { *plane &= !enemy; }
-                self.occ[them.index()] &= !enemy;
-                None
-            }
+            let victim = self.certified_role_at::<true>(to.0, them);
+            self.roles[victim] &= !enemy;
+            self.occ[them.index()] &= !enemy;
+            Some(CapturedPiece { square: to, piece: Piece::new(them, ROLES[victim]) })
         } else { None };
         self.update_ordinary_state(side, from, to, role, enemy);
-        if EVENT {
-            Some(MoveEvent { side, encoded: mv, action: MoveAction::Piece {
-                mover: Piece::new(side, ROLES[role]), from, to,
-                resulting_role: ROLES[role], captured, castle_rook: None,
-            } })
-        } else { None }
+        MoveEvent { side, encoded: mv, action: MoveAction::Piece {
+            mover: Piece::new(side, ROLES[role]), from, to,
+            resulting_role: ROLES[role], captured, castle_rook: None,
+        } }
     }
 
     // D08: a single requested destination needs only its alignment and
@@ -3662,11 +3669,24 @@ impl Board {
     pub(crate) fn independent_checked<const EVENT: bool>(
         &mut self, mv: Move,
     ) -> Result<Option<crate::move_event::MoveEvent>, IllegalMove> {
+        match self.independent_checked_admission::<EVENT>(mv)? {
+            Some((side, role, enemy)) => Ok(self.independent_ordinary::<EVENT>(mv, side, role, enemy)),
+            None => self.independent_checked_exception::<EVENT>(mv),
+        }
+    }
+
+    // Shared checked admission. No mutation, duplication, or trust transfer:
+    // None is an exact dispatch to the existing exceptional validator.
+    #[cfg(feature = "replay-foundation")]
+    #[inline(always)]
+    fn independent_checked_admission<const EVENT: bool>(
+        &self, mv: Move,
+    ) -> Result<Option<(Color, usize, u64)>, IllegalMove> {
         let side = self.turn();
         let from = mv.from();
         let to = mv.to();
         if mv.is_null() || mv.word() >> 12 != 0 || self.occ[side.index()] & bit(to.0) != 0 {
-            return self.independent_checked_exception::<EVENT>(mv);
+            return Ok(None);
         }
         if self.occ[side.index()] & bit(from.0) == 0 || to == self.king_square(side.other()) {
             return Err(IllegalMove);
@@ -3678,7 +3698,7 @@ impl Board {
         };
         let enemy = self.occ[side.other().index()] & bit(to.0);
         if role == Role::Pawn.index() && from.file() != to.file() && enemy == 0 {
-            return self.independent_checked_exception::<EVENT>(mv);
+            return Ok(None);
         }
         let before = self.occupied();
         if !self.independent_ordinary_geometry(side, from, to, role, before, enemy) {
@@ -3694,7 +3714,7 @@ impl Board {
             self.attacked_except(king, side.other(), occupied, enemy)
         };
         if attacked { return Err(IllegalMove); }
-        Ok(self.independent_ordinary::<EVENT>(mv, side, role, enemy))
+        Ok(Some((side, role, enemy)))
     }
 
     // D18 experiment: maintain a transient directory across checked replay.
@@ -3789,7 +3809,10 @@ impl Board {
     pub(crate) fn independent_checked_event(
         &mut self, mv: Move,
     ) -> Result<crate::move_event::MoveEvent, IllegalMove> {
-        self.independent_checked::<true>(mv).map(|e| e.expect("event enabled"))
+        match self.independent_checked_admission::<true>(mv)? {
+            Some((side, role, enemy)) => Ok(self.independent_ordinary_event(mv, side, role, enemy)),
+            None => self.independent_checked_exception::<true>(mv).map(|e| e.expect("event enabled")),
+        }
     }
 
     /// Checked forward transition and exact move facts, without maintaining
