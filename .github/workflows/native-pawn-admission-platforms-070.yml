@@ -60,7 +60,9 @@ jobs:
           cargo build --locked --release --bin gigachess-competitive-bench --manifest-path published/gigachess-0.6.0/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/baseline
       - name: Exhaustive packed-word pseudo and legal parity against published archive
         run: |
+          mkdir -p published/gigachess-0.6.0/examples
           cp examples/qualify_pawn_admission.rs published/gigachess-0.6.0/examples/
+          printf '\n[[example]]\nname = "qualify_pawn_admission"\npath = "examples/qualify_pawn_admission.rs"\n' >> published/gigachess-0.6.0/Cargo.toml
           rustc -vV
           cargo run --locked --release --example qualify_pawn_admission --target-dir target/candidate-witness > evidence/candidate-pawn.bin
           (cd published/gigachess-0.6.0 && cargo run --locked --release --example qualify_pawn_admission --target-dir ../../target/baseline-witness) > evidence/baseline-pawn.bin
