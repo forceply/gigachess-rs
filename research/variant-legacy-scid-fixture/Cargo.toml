@@ -1,0 +1,10 @@
+[package]
+name = "gigachess-variant-legacy-scid-fixture"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[workspace]
+[dependencies]
+gigachess = "=0.6.0"
+scidvault = "=0.3.0"
+chessdb = "=0.5.0"

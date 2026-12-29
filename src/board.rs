@@ -4429,17 +4429,22 @@ impl Board {
             self.turn().other(),
             self.occupied(),
         );
+        // Implicit FEN has only the geometry of active castling rights as
+        // evidence of Chess960. An inactive side's king may have moved in an
+        // ordinary game. Explicit variant admission remains authoritative.
         let std_rooks: [u8; 4] = [7, 0, 63, 56];
         let mut is960 = false;
         if castling != 0 {
+            // The no-rights case needs no king/rook geometry. Preserve the
+            // cheap common admission path and inspect only active rights.
             for i in 0..4 {
                 if castling & (1 << i) != 0 && castle_rook_sq[i] != std_rooks[i] {
                     is960 = true;
                     break;
                 }
             }
-            if self.king_index(Color::White.index()) != 4
-                || self.king_index(Color::Black.index()) != 60
+            if (castling & 0b0011 != 0 && self.king_index(Color::White.index()) != 4)
+                || (castling & 0b1100 != 0 && self.king_index(Color::Black.index()) != 60)
             {
                 is960 = true;
             }

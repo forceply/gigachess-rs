@@ -1,0 +1,86 @@
+name: Exact isolated 0.6.1 correctness gates (nonpublishing)
+on:
+  push:
+    branches: [feat/qualify-gigachess-061-variant-correctness]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            examples
+            benches
+            scripts
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Exact corrected source default and all-feature regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          cargo test --locked --release --no-default-features
+          cargo test --locked --release --all-features
+  scid-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            research/variant-legacy-scid-fixture
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/gigachess-rs
+          ref: 74046d5bb68a7884af65353ffa346bf6046cee0c
+          path: exact-b
+          sparse-checkout: |
+            src
+            benches
+            examples
+            tests
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Identical public ScidVault SI3/SI4 admission fixture versus published and B
+        run: |
+          set -euo pipefail
+          test "$(git -C exact-b rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          mkdir evidence
+          root=$PWD; manifest=research/variant-legacy-scid-fixture/Cargo.toml;lock=research/variant-legacy-scid-fixture/Cargo.lock
+          cargo generate-lockfile --manifest-path "$manifest"
+          cp "$lock" evidence/published.Cargo.lock
+          python3 - "$lock" <<'PY'
+          import tomllib,sys
+          p=tomllib.load(open(sys.argv[1],'rb'))['package'];expected={'gigachess':('0.6.0','3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77'),'scidvault':('0.3.0','8aac1e7295cb14af2f3a6c5c3fe6d93bc4e931249f26279a71442a0c4608dfb1'),'chessdb':('0.5.0','24e2f57de6b29ffaa7cb43b5bca9afb8718a28c8cc5dbad07f354d1e3bb84682')}
+          for n,(v,h) in expected.items():
+              rows=[x for x in p if x['name']==n];assert len(rows)==1 and rows[0]['version']==v and rows[0]['checksum']==h,(n,rows)
+          PY
+          cargo run --locked --release --manifest-path "$manifest" --target-dir "$RUNNER_TEMP/base" -- published "$RUNNER_TEMP/published-fixtures" |tee evidence/published.txt
+          cfg="patch.crates-io.gigachess.path=\"$root/exact-b\""
+          cargo update --manifest-path "$manifest" -p gigachess --config "$cfg"
+          cp "$lock" evidence/candidate.Cargo.lock
+          python3 - <<'PY'
+          import tomllib
+          def rows(f):return tomllib.load(open(f,'rb'))['package']
+          a=rows('evidence/published.Cargo.lock');b=rows('evidence/candidate.Cargo.lock');assert [x for x in a if x['name']!='gigachess']==[x for x in b if x['name']!='gigachess'];g=[x for x in b if x['name']=='gigachess'];assert len(g)==1 and g[0]['version']=='0.6.0' and 'source' not in g[0]
+          PY
+          cargo run --locked --release --manifest-path "$manifest" --config "$cfg" --target-dir "$RUNNER_TEMP/candidate" -- candidate "$RUNNER_TEMP/candidate-fixtures" |tee evidence/candidate.txt
+          diff -qr "$RUNNER_TEMP/published-fixtures" "$RUNNER_TEMP/candidate-fixtures"
+          (cd "$RUNNER_TEMP/candidate-fixtures"; find . -type f -print0 |sort -z|xargs -0 sha256sum) >evidence/fixture.sha256
+          git rev-parse HEAD >evidence/candidate-versioned.txt;git -C exact-b rev-parse HEAD >evidence/candidate-exact-b.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-legacy-si3-si4-variant-fixture
+          path: evidence/

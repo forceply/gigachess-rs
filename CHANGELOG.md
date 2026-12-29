@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.6.1] — Unreleased correctness-only candidate
+
+### Fixed
+
+- Infer Chess960 from active castling rights only. A displaced king with no
+  remaining castling rights cannot imply Chess960 when the other side's rights
+  have ordinary geometry. Explicit ruleset identity remains authoritative.
+- Preserve Board96, Move2, Polyglot/repetition keys and existing public APIs.
+  This patch is a correctness fix, not a new performance claim.
+
 ## [0.6.0]
 
 ### Added
