@@ -432,3 +432,218 @@ SHA-256 `58b3f6eccc0ffe6cf2ea4e3772508ffe21f98f2782352808d4d5ee9a5cb1f9a6`.
 No stable material losses in any of 48 original snapshot case-blocks or 96 controlled placement case-blocks; the original AMD7763 .8142× mixed batch loss did not reproduce, including on another AMD7763 with each controlled offset .99575–1.00048×. Exact ownership, Board96 native size/alignment and semantic digest passed. Variable allocation/measurement effects remain visible and are not concealed. The data support advancing this exact revised source, not asserting any snapshot speedup.
 
 Selected-source full actual driver qualification [52411144176](https://github.com/forceply/gigachess-rs/actions/runs/52411144176), workflow-only commit `4997b45230a3d496c1113a323889b9c6105236aa`; remaining platform lanes portable x64, PEXT, Windows/macOS [52411272145](https://github.com/forceply/gigachess-rs/actions/runs/52411272145); strict migrated pinned PgnVault100k [52411272239](https://github.com/forceply/gigachess-rs/actions/runs/52411272239); nonpublishing package deterministic rehearsal and Rust1.88 external consumer [52411272267](https://github.com/forceply/gigachess-rs/actions/runs/52411272267), workflow-only commit `df2c6e1a9728a4a3a15a3db5d21fbe865a00f4c8`, exact same source tree. No release or owner waiver.
+
+## Selected source validation: current comparator, package, strict PgnVault and synthetic consumer matrix
+
+Exact selected runtime tree `bb1817a7f9c9c399746c98cd7e95e123987b037a`. Selected comparisons use immutable published0.6.0 control and current Shakmaty0.31 shared harness lock; historical .30 and new current .31 comparisons remain separate. All matched raw TSV rows independently recomputed. Remaining native platform and real all-driver runs still pending at this checkpoint; this is not a release acceptance.
+
+### native-selected-070-ubuntu-latest-pext
+
+SHA-256 `d7522dc850feec73a2f3051f45afc4ca5eef19a235e823c238d108112a58d942`.
+
+Model name:                              AMD EPYC 9V74 80-Core Processor. Own-baseline 47/97 nominal wins and median 0.9995×; fastest-peer leads 95/95.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+
+All nominal own-baseline losses >6% and target real operations:
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0426 | 0.9925 | 1.0288 |
+| corpus_san_parse | lichess300 | 1.0159 | 1.0045 | 1.0091 |
+| corpus_san_render | lichess300 | 0.9987 | 0.9961 | 0.9895 |
+| corpus_san_render | seeded | 0.8222 | 1.0022 | 0.7262 |
+| count | promotion | 0.9251 | 0.9987 | 1.1264 |
+| replay_checked_hashless | lichess300 | 0.9674 | 0.9993 | 0.9991 |
+| replay_checked_native | lichess300 | 0.9842 | 0.9828 | 0.9829 |
+| replay_trusted_native | lichess300 | 0.9886 | 1.0047 | 1.0023 |
+
+Matched per-ply state obligations (same CPU, actual timed ns/ply):
+| operation | library | ns/ply |
+|---|---|---:|
+| replay_polyglot_and_checkers_each_ply | giga_full | 8.3564 |
+| replay_polyglot_and_checkers_each_ply | shakmaty_full | 41.7981 |
+| replay_polyglot_each_ply | giga_hashed | 6.7797 |
+| replay_polyglot_each_ply | shakmaty_hash | 37.8511 |
+
+### native-selected-070-ubuntu-latest-portable
+
+SHA-256 `428404a7b88903cb24856da71252ee8188469560cbffa31478e98d5e0c7bb7ee`.
+
+Model name:                              AMD EPYC 7763 64-Core Processor. Own-baseline 49/97 nominal wins and median 1.0002×; fastest-peer leads 90/95.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| materialize | promotion | ultra | 0.9467 |
+| replay_trusted_native | lichess300 | shakmaty | 0.5642 |
+| replay_trusted_native | seeded | shakmaty | 0.9605 |
+| snapshot | kiwipete | chess | 0.9989 |
+| snapshot_batch | hot32 | ferrum | 0.9149 |
+
+All nominal own-baseline losses >6% and target real operations:
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0791 | 1.0018 | 1.0000 |
+| corpus_san_parse | lichess300 | 0.9556 | 1.0002 | 0.9884 |
+| corpus_san_render | lichess300 | 1.0009 | 1.0003 | 0.9994 |
+| materialize | endgame | 0.9323 | 0.9850 | 1.1333 |
+| replay_checked_hashless | lichess300 | 0.9928 | 1.0050 | 1.0061 |
+| replay_checked_native | lichess300 | 0.9828 | 1.0025 | 1.0469 |
+| replay_trusted_native | lichess300 | 1.0070 | 0.9959 | 0.9979 |
+
+Matched per-ply state obligations (same CPU, actual timed ns/ply):
+| operation | library | ns/ply |
+|---|---|---:|
+| replay_polyglot_and_checkers_each_ply | giga_full | 23.2627 |
+| replay_polyglot_and_checkers_each_ply | shakmaty_full | 53.1536 |
+| replay_polyglot_each_ply | giga_hashed | 18.6662 |
+| replay_polyglot_each_ply | shakmaty_hash | 49.1909 |
+
+### native-selected-070-windows-latest-native
+
+SHA-256 `d5a62d20e3b2941cf9b906d10e859116220a8935ac706a916282a17a54634e31`.
+
+See environment.txt. Own-baseline 76/97 nominal wins and median 1.0191×; fastest-peer leads 88/95.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| replay_checked_native | lichess300 | cozy | 0.9787 |
+| replay_trusted_native | lichess300 | shakmaty | 0.5939 |
+| snapshot | endgame | ferrum | 0.9872 |
+| snapshot | middlegame | ferrum | 0.9996 |
+| snapshot | promotion | ferrum | 0.9960 |
+| snapshot | start | cozy | 0.8643 |
+| snapshot_batch | mixed4096 | ferrum | 0.9289 |
+
+All nominal own-baseline losses >6% and target real operations:
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0340 | 0.9917 | 1.0119 |
+| corpus_san_parse | lichess300 | 1.0242 | 0.9948 | 0.9924 |
+| corpus_san_render | lichess300 | 1.0199 | 1.0092 | 1.0026 |
+| replay_checked_hashless | lichess300 | 0.9877 | 1.0038 | 1.0038 |
+| replay_checked_native | lichess300 | 1.0068 | 1.0020 | 1.0032 |
+| replay_trusted_native | lichess300 | 1.0042 | 1.0101 | 1.0077 |
+| snapshot | start | 0.8523 | 1.0089 | 1.3532 |
+| snapshot_batch | mixed4096 | 0.8924 | 1.2596 | 1.0105 |
+
+Matched per-ply state obligations (same CPU, actual timed ns/ply):
+| operation | library | ns/ply |
+|---|---|---:|
+| replay_polyglot_and_checkers_each_ply | giga_full | 21.7903 |
+| replay_polyglot_and_checkers_each_ply | shakmaty_full | 55.3306 |
+| replay_polyglot_each_ply | giga_hashed | 17.1780 |
+| replay_polyglot_each_ply | shakmaty_hash | 50.4306 |
+
+### pgnvault-native-selected-ubuntu-24.04-arm
+
+SHA-256 `ca75cd85f4ab11ee63976f159c390cee369142fd5f4b547650c31086e44f9c26`.
+
+- legal: baseline 326912688 ns, selected 332051534 ns, selected/baseline latency 1.01572×; exact identity `{'games': 100000, 'plies': 6717385, 'errors': 0, 'diag_count': 0, 'fingerprint': 14859471912084667124, 'semantic_digest': 8111488830692278024}`.
+- replay-compact: baseline 988477374 ns, selected 996971410 ns, selected/baseline latency 1.00859×; exact identity `{'games': 100000, 'plies': 6717385, 'errors': 0, 'diag_count': 0, 'fingerprint': 14859471912084667124, 'semantic_digest': 8111488830692278024}`.
+
+### pgnvault-native-selected-ubuntu-latest
+
+SHA-256 `8a15ce737159c61c95b8557ec6076026d79a54d2829e60f41d1d1ad3356cbff7`.
+
+- legal: baseline 412525520 ns, selected 423069945 ns, selected/baseline latency 1.02556×; exact identity `{'games': 100000, 'plies': 6717385, 'errors': 0, 'diag_count': 0, 'fingerprint': 14859471912084667124, 'semantic_digest': 8111488830692278024}`.
+- replay-compact: baseline 1225322650 ns, selected 1205010252 ns, selected/baseline latency 0.98342×; exact identity `{'games': 100000, 'plies': 6717385, 'errors': 0, 'diag_count': 0, 'fingerprint': 14859471912084667124, 'semantic_digest': 8111488830692278024}`.
+
+### selected-current-shakmaty031-ubuntu-24.04-arm-native
+
+SHA-256 `df14e58c6de25ae97fc7dadf40756ac7ff4359f76fe95942b66ab60587fde76d`.
+
+Model name:                              Neoverse-N2. Own-baseline 51/97 nominal wins and median 1.0004×; fastest-peer leads 86/95.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| replay_trusted_native | lichess300 | shakmaty | 0.4397 |
+| replay_trusted_native | seeded | shakmaty | 0.7573 |
+| snapshot | endgame | ferrum | 0.9526 |
+| snapshot | kiwipete | chess | 0.9440 |
+| snapshot | middlegame | ferrum | 0.9428 |
+| snapshot | promotion | ferrum | 0.9472 |
+| snapshot | start | ferrum | 0.9575 |
+| snapshot | tactical | ferrum | 0.9525 |
+| snapshot_batch | mixed4096 | ferrum | 0.8527 |
+
+All nominal own-baseline losses >6% and target real operations:
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0490 | 1.0015 | 0.9998 |
+| corpus_san_parse | lichess300 | 0.9959 | 0.9974 | 1.0016 |
+| corpus_san_render | lichess300 | 1.0013 | 1.0043 | 0.9943 |
+| replay_checked_hashless | lichess300 | 1.0027 | 0.9993 | 0.9987 |
+| replay_checked_native | lichess300 | 1.0016 | 1.0004 | 0.9987 |
+| replay_trusted_native | lichess300 | 1.0021 | 0.9980 | 1.0039 |
+
+Matched per-ply state obligations (same CPU, actual timed ns/ply):
+| operation | library | ns/ply |
+|---|---|---:|
+| replay_polyglot_and_checkers_each_ply | giga_full | 15.7376 |
+| replay_polyglot_and_checkers_each_ply | shakmaty_full | 40.5405 |
+| replay_polyglot_each_ply | giga_hashed | 11.2685 |
+| replay_polyglot_each_ply | shakmaty_hash | 36.2964 |
+
+### selected-current-shakmaty031-ubuntu-latest-native
+
+SHA-256 `b107fb321f067e23687fbedca7562d46c2177434f023363753bed37ac1e8c6b7`.
+
+Model name:                              AMD EPYC 7763 64-Core Processor. Own-baseline 61/97 nominal wins and median 1.0014×; fastest-peer leads 92/95.
+
+All nominal fastest-peer losses:
+| operation | case | peer | ratio |
+|---|---|---|---:|
+| replay_checked_native | lichess300 | cozy | 0.9770 |
+| replay_trusted_native | lichess300 | shakmaty | 0.5532 |
+| snapshot_batch | mixed4096 | ferrum | 0.8659 |
+
+All nominal own-baseline losses >6% and target real operations:
+| operation | case | ratio | A1/A2 | B1/B2 |
+|---|---|---:|---:|---:|
+| corpus_fen_parse_explicit_standard | lichess300 | 1.0793 | 1.0383 | 1.0046 |
+| corpus_san_parse | lichess300 | 0.9856 | 1.0085 | 1.0042 |
+| corpus_san_render | lichess300 | 1.0198 | 1.0076 | 1.0106 |
+| replay_checked_hashless | lichess300 | 0.9737 | 0.9992 | 0.9994 |
+| replay_checked_native | lichess300 | 1.0148 | 0.9974 | 1.0015 |
+| replay_trusted_native | lichess300 | 1.0114 | 0.9947 | 1.0044 |
+
+Matched per-ply state obligations (same CPU, actual timed ns/ply):
+| operation | library | ns/ply |
+|---|---|---:|
+| replay_polyglot_and_checkers_each_ply | giga_full | 21.4291 |
+| replay_polyglot_and_checkers_each_ply | shakmaty_full | 55.8089 |
+| replay_polyglot_each_ply | giga_hashed | 16.8381 |
+| replay_polyglot_each_ply | shakmaty_hash | 57.2936 |
+
+### Nonpublishing deterministic package rehearsal
+
+[52411272267](https://github.com/forceply/gigachess-rs/actions/runs/52411272267) archive `gigachess-0.6.0.crate` 1442262 bytes, 98 entries, SHA-256 `a29fe6a0cdad8884c7eb9f95d1fb793755bb2db3f657d7114eae8097614cc457`. VCS exact `df2c6e1a9728a4a3a15a3db5d21fbe865a00f4c8`, archive includes strict SAN module and shared FEN variant fixture. Same-source deterministic repack, docs, default and all-feature unit/integration tests, unpacked Rust1.88 and1.97.1 public strict SAN/FEN consumers passed. Serial normal dependency tree only arrayvec0.7.9; optional rayon parallel unchanged. Archive retains0.6.0 package version because release numbering not authorized; do NOT publish this rehearsal object.
+
+### Selected real-driver workflow partial receipt: native-combined-consumer-070-ubuntu-24.04-arm-synthetic
+
+Exact reported outputs match; summary SHA-256 `5a0fb043a8cb66c7ecb2957073c59c0bb5fa43515efb57c0c9c7ffee4394f194`. Stable control selection: both A/A and B/B within ±3%, >100μs measurements.
+
+| case | stable rows | median | lowest | highest |
+|---|---:|---:|---|---|
+| classic-cbvault | 21 | 1.0034 | `/measurements/queries/opening_e4_prepared/first_after_preparation_ns` 0.9867× | `/measurements/queries/root/samples_ns` 1.0157× |
+| classic-compare | 45 | 1.0039 | `/results/5/arms/2/samples_ns` 0.9845× | `/results/3/arms/2/p95_ns` 1.0164× |
+| native-cbvault | 18 | 1.0008 | `/measurements/all_records_mainline_decode_ns` 0.9871× | `/measurements/queries/opening_e4_prepared/samples_ns` 1.0180× |
+| native-compare | 40 | 1.0053 | `/results/5/arms/2/samples_ns` 0.9888× | `/results/0/arms/1/samples_ns` 1.0318× |
+
+### Selected real-driver workflow partial receipt: native-combined-consumer-070-ubuntu-latest-synthetic
+
+Exact reported outputs match; summary SHA-256 `1e958f79dd27d86b7cc8d1734c42b5ba4452d409c367275baf274cf60624eea4`. Stable control selection: both A/A and B/B within ±3%, >100μs measurements.
+
+| case | stable rows | median | lowest | highest |
+|---|---:|---:|---|---|
+| classic-cbvault | 12 | 0.9997 | `/measurements/queries/opening_root/first_after_catalogue_ns` 0.9583× | `/measurements/queries/root/first_after_catalogue_ns` 1.0121× |
+| classic-compare | 30 | 1.0048 | `/results/3/arms/2/median_ns` 0.9705× | `/results/0/arms/1/p95_ns` 1.0701× |
+| native-cbvault | 14 | 0.9849 | `/measurements/queries/root/samples_ns` 0.9653× | `/measurements/queries/opening_e4/samples_ns` 1.0103× |
+| native-compare | 17 | 0.9939 | `/results/1/arms/2/samples_ns` 0.9526× | `/results/3/arms/0/p95_ns` 1.0210× |
+
+Current-peer matrix 178/190 nominal leads; own-baseline median1.0004–1.0014× and no >6% nominal losses in either current-peer configuration. Shakmaty0.31 raw native already-validated trusted replay still faster when not required to maintain same GigaChess cached work; matched Polyglot+checkers each ply Giga2.58–2.60× and hash-only3.22–3.40× on actual 18,954-ply corpus. Ferrum snapshot native object88B, Giga fixed96B. Do not change required public cache or Board96 contract merely to win an incomparable microbenchmark. Actual selected synthetic DB consumers near-neutral with no confirmed >6% stable loss. Real consumers, remaining platforms, 1M driver scope and release-version exact package remain open.
