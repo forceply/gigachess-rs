@@ -28,7 +28,7 @@
 
 ## Release status
 
-The latest published version is [0.6.0](https://docs.rs/gigachess/0.6.0/gigachess/). The historical release notes below describe **GigaChess 0.5.1**, including the breaking
+The latest published version is [0.6.1](https://crates.io/crates/gigachess/0.6.1) ([API reference](https://docs.rs/gigachess/0.6.1/gigachess/)). The historical release notes below describe **GigaChess 0.5.1**, including the breaking
 square and move-list safety changes, opt-in parallelism and explicit cache
 restoration boundary. Check [crates.io](https://crates.io/crates/gigachess)
 for available releases. For 0.4.1 use its [versioned documentation](https://docs.rs/gigachess/0.4.1/gigachess/).
@@ -36,13 +36,14 @@ See [migration](MIGRATION.md) and [release qualification](docs/release-0.5.0.md)
 Historical performance results below apply only to the versions, platforms
 and workloads measured.
 
-The 0.6.1 candidate fixes Standard/Chess960 inference when only the other
+GigaChess 0.6.1 fixes Standard/Chess960 inference when only the other
 side still has castling rights and accelerates the rare, geometrically
 possible en passant legality path. Relevant-target benchmarks measured
 1.60–1.99× speedup versus 0.6.0 on Linux x64/ARM64, with exact output parity.
 This targeted gain is not a general database speed claim; the complete
-[qualification and disclosed synthetic tradeoffs](https://github.com/forceply/gigachess-rs/blob/fa3d4d669eb97f80c028d2b4a2d78a4e06074d8b/docs/native-certified-replay-070-investigation.md)
-remain available. 0.6.1 is not yet published.
+[qualification and disclosed synthetic tradeoffs](https://github.com/forceply/gigachess-rs/blob/86070d6a66fb7f8e8c4818e1870e71824e943957/docs/native-certified-replay-070-investigation.md)
+remain available, including all final and historical timing exceptions. See the
+[released archive and notes](https://github.com/forceply/gigachess-rs/releases/tag/v0.6.1).
 
 ## Features
 
@@ -258,14 +259,14 @@ For the 0.5 release family, add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-gigachess = "0.5"
+gigachess = "0.6.1"
 ```
 
 To enable hardware BMI2 PEXT acceleration on supported x86_64 CPUs:
 
 ```toml
 [dependencies]
-gigachess = { version = "0.5", features = ["pext"] }
+gigachess = { version = "0.6.1", features = ["pext"] }
 ```
 
 The default graph uses only arrayvec as a normal dependency. To opt into
@@ -273,7 +274,7 @@ Rayon batch processing:
 
 ```toml
 [dependencies]
-gigachess = { version = "0.5", features = ["parallel"] }
+gigachess = { version = "0.6.1", features = ["parallel"] }
 ```
 
 Use both features if both are required. The candidate minimum supported Rust version is 1.88. This is a std library, not a no_std

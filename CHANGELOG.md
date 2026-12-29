@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [0.6.1] — Unreleased candidate
+## [0.6.1] — 2026-12-29
 
 ### Fixed
 
@@ -24,9 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Same-path Linux x64/ARM64 benchmarks: relevant-target legal EP 1.60–1.99x
   faster than 0.6.0; all raw-target cases 1.07–1.19x. Legal captures occurred in
   only 19 of 18,954 real benchmark positions. This is not a claim of general
-  database acceleration. The complete [engineering evidence](https://github.com/forceply/gigachess-rs/blob/fa3d4d669eb97f80c028d2b4a2d78a4e06074d8b/docs/native-certified-replay-070-investigation.md)
-  records two borderline synthetic CBVault comparison exceptions (.937x/.939x)
-  and no stable material losses in the real 100,000-game comparisons.
+  database acceleration. The complete [engineering evidence](https://github.com/forceply/gigachess-rs/blob/86070d6a66fb7f8e8c4818e1870e71824e943957/docs/native-certified-replay-070-investigation.md)
+  records all measured final and historical timing tradeoffs, explicitly
+  accepted for this patch. See the [release notes](https://github.com/forceply/gigachess-rs/releases/tag/v0.6.1)
+  for the complete disclosure and reproducible archive. No zero-regression
+  or general database speed claim is made.
 
 ## [0.6.0]
 
