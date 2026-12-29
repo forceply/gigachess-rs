@@ -1,7 +1,7 @@
-name: Exact isolated 0.6.1 correctness gates (nonpublishing)
+name: Exact 0.6.1 correctness and legal EP gates (nonpublishing)
 on:
   push:
-    branches: [feat/qualify-gigachess-061-variant-correctness]
+    branches: [feat/qualify-gigachess-061-legal-ep]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,9 +28,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          test "$(git rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
           cargo test --locked --release --no-default-features
           cargo test --locked --release --all-features
+          cargo test --locked --test legal_ep_direct_parity
+          cargo test --locked --lib legal_ep_noncanonical_oracle
   scid-setup:
     runs-on: ubuntu-latest
     steps:
@@ -38,11 +40,12 @@ jobs:
         with:
           sparse-checkout: |
             research/variant-legacy-scid-fixture
+            src
       - uses: actions/checkout@v4
         with:
           repository: forceply/gigachess-rs
-          ref: 74046d5bb68a7884af65353ffa346bf6046cee0c
-          path: exact-b
+          ref: ddde21bf11c2c6553d8008ff21a18d51b4487a55
+          path: exact-runtime
           sparse-checkout: |
             src
             scripts
@@ -53,10 +56,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: '1.97.1'
-      - name: Identical public ScidVault SI3/SI4 admission fixture versus published and B
+      - name: Identical public ScidVault SI3/SI4 admission fixture versus published and candidate
         run: |
           set -euo pipefail
-          test "$(git -C exact-b rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          test "$(git -C exact-runtime rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
+          test "$(git rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
           mkdir evidence
           root=$PWD; manifest=research/variant-legacy-scid-fixture/Cargo.toml;lock=research/variant-legacy-scid-fixture/Cargo.lock
           cargo generate-lockfile --manifest-path "$manifest"
@@ -68,7 +72,7 @@ jobs:
               rows=[x for x in p if x['name']==n];assert len(rows)==1 and rows[0]['version']==v and rows[0]['checksum']==h,(n,rows)
           PY
           cargo run --locked --release --manifest-path "$manifest" --target-dir "$RUNNER_TEMP/base" -- published "$RUNNER_TEMP/published-fixtures" |tee evidence/published.txt
-          cfg="patch.crates-io.gigachess.path=\"$root/exact-b\""
+          cfg="patch.crates-io.gigachess.path=\"$root/exact-runtime\""
           cargo update --manifest-path "$manifest" -p gigachess --config "$cfg"
           cp "$lock" evidence/candidate.Cargo.lock
           python3 - <<'PY'
@@ -79,7 +83,7 @@ jobs:
           cargo run --locked --release --manifest-path "$manifest" --config "$cfg" --target-dir "$RUNNER_TEMP/candidate" -- candidate "$RUNNER_TEMP/candidate-fixtures" |tee evidence/candidate.txt
           diff -qr "$RUNNER_TEMP/published-fixtures" "$RUNNER_TEMP/candidate-fixtures"
           (cd "$RUNNER_TEMP/candidate-fixtures"; find . -type f -print0 |sort -z|xargs -0 sha256sum) >evidence/fixture.sha256
-          git rev-parse HEAD >evidence/candidate-versioned.txt;git -C exact-b rev-parse HEAD >evidence/candidate-exact-b.txt
+          git rev-parse HEAD >evidence/candidate-versioned.txt;git -C exact-runtime rev-parse HEAD >evidence/candidate-exact-runtime.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

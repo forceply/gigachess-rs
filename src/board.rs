@@ -664,15 +664,45 @@ impl Board {
     #[inline]
     pub fn legal_en_passant(&self) -> Option<Square> {
         let target = self.en_passant()?;
-        let mut candidates = PAWN_ATT[self.turn().other().index()][target.index()]
+        let candidates = PAWN_ATT[self.turn().other().index()][target.index()]
             & self.piece_bb(self.turn(), Role::Pawn);
-        while candidates != 0 {
-            let from = Square(pop_lsb(&mut candidates));
-            if self.is_legal(Move::quiet(from, target)) {
-                return Some(target);
+        if candidates == 0 { return None; }
+        self.has_legal_ep_candidate(target, self.turn(), candidates).then_some(target)
+    }
+
+    // The caller supplies geometrically adjacent pawns of the side to move.
+    // Establish canonical EP once, then test exact hypothetical king safety
+    // after both removed pawns and insertion at the target. This is the same
+    // attacked_except primitive as checked ordinary move legality, without
+    // rediscovering the known pawn and EP geometry for every candidate.
+    #[inline(never)]
+    fn has_legal_ep_candidate(&self, target: Square, side: Color, mut candidates: u64) -> bool {
+        let them = side.other();
+        let before = self.occupied();
+        let t = bit(target.0);
+        if target.rank() == if side == Color::White { 5 } else { 2 }
+            && before & t == 0
+        {
+            let victim = bit(if side == Color::White { target.0 - 8 } else { target.0 + 8 });
+            if self.piece_bb(them, Role::Pawn) & victim != 0 {
+                let king = self.king_index(side.index());
+                let after = (before & !victim) | t;
+                while candidates != 0 {
+                    let from = pop_lsb(&mut candidates);
+                    if !self.attacked_except(king, them, after & !bit(from), victim) {
+                        return true;
+                    }
+                }
+                return false;
             }
         }
-        None
+        // Preserve the prior generic behavior for permissively edited or
+        // malformed noncanonical target/victim configurations.
+        while candidates != 0 {
+            let from = Square(pop_lsb(&mut candidates));
+            if self.is_legal(Move::quiet(from, target)) { return true; }
+        }
+        false
     }
 
     /// Halfmove clock (plies since the last pawn move or capture).
@@ -4758,5 +4788,25 @@ mod foundation_primitive_tests {
         a.refresh_caches().unwrap();
         b.refresh_caches().unwrap();
         assert_eq!(a.to_board96().unwrap(), b.to_board96().unwrap());
+    }
+}
+
+
+#[cfg(test)]
+mod legal_ep_noncanonical_oracle {
+    use super::*;
+    #[test]
+    fn edited_or_noncanonical_ep_targets_match_general_path() {
+        for fen in ["4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "4k3/8/3n4/4P3/8/8/8/4K3 w - - 0 1", "4k3/8/3N4/4P3/8/8/8/4K3 w - - 0 1", "4k3/8/8/4P3/8/8/8/4K3 w - - 0 1", "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1"] {
+            let b=crate::fen::parse_fen_allow_illegal(fen).unwrap();
+            for ep in 0..64 {
+                let mut test=b;test.ep=ep;test.hash=test.zobrist_full();
+                let target=Square(ep);let side=test.turn();let mut candidates=PAWN_ATT[side.other().index()][target.index()]&test.piece_bb(side,Role::Pawn);
+                let pseudo=candidates!=0;let mut legal=false;
+                while candidates!=0 {let from=Square(pop_lsb(&mut candidates));legal|=test.is_legal(Move::quiet(from,target));}
+                assert_eq!(test.legal_en_passant(),legal.then_some(target),"{fen} ep {ep}");
+                assert_eq!(test.repetition_key(),if pseudo&&!legal{test.hash^zobrist::ep_key(target)}else{test.hash},"{fen} ep {ep}");
+            }
+        }
     }
 }

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [0.6.1] — Unreleased correctness-only candidate
+## [0.6.1] — Unreleased candidate
 
 ### Fixed
 
@@ -15,7 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remaining castling rights cannot imply Chess960 when the other side's rights
   have ordinary geometry. Explicit ruleset identity remains authoritative.
 - Preserve Board96, Move2, Polyglot/repetition keys and existing public APIs.
-  This patch is a correctness fix, not a new performance claim.
+
+### Performance
+
+- Reuse the known pawn/target geometry for the rare case where an adjacent pawn
+  can capture en passant. Preserve the previous cheap repetition-key gate and
+  the exact fallback on edited/noncanonical positions.
+- Same-path Linux x64/ARM64 benchmarks: relevant-target legal EP 1.60–1.99x
+  faster than 0.6.0; all raw-target cases 1.07–1.19x. Legal captures occurred in
+  only 19 of 18,954 real benchmark positions. This is not a claim of general
+  database acceleration. The complete [engineering evidence](https://github.com/forceply/gigachess-rs/blob/fa3d4d669eb97f80c028d2b4a2d78a4e06074d8b/docs/native-certified-replay-070-investigation.md)
+  records two borderline synthetic CBVault comparison exceptions (.937x/.939x)
+  and no stable material losses in the real 100,000-game comparisons.
 
 ## [0.6.0]
 

@@ -36,6 +36,14 @@ See [migration](MIGRATION.md) and [release qualification](docs/release-0.5.0.md)
 Historical performance results below apply only to the versions, platforms
 and workloads measured.
 
+The 0.6.1 candidate fixes Standard/Chess960 inference when only the other
+side still has castling rights and accelerates the rare, geometrically
+possible en passant legality path. Relevant-target benchmarks measured
+1.60–1.99× speedup versus 0.6.0 on Linux x64/ARM64, with exact output parity.
+This targeted gain is not a general database speed claim; the complete
+[qualification and disclosed synthetic tradeoffs](https://github.com/forceply/gigachess-rs/blob/fa3d4d669eb97f80c028d2b4a2d78a4e06074d8b/docs/native-certified-replay-070-investigation.md)
+remain available. 0.6.1 is not yet published.
+
 ## Features
 
 - **Bitboards** — native `u64` piece sets with const-computed knight/king/pawn

@@ -1,7 +1,7 @@
-name: Nonpublishing 0.6.1 correctness candidate package
+name: Nonpublishing 0.6.1 legal EP candidate package
 on:
   push:
-    branches: [feat/qualify-gigachess-061-variant-correctness]
+    branches: [feat/qualify-gigachess-061-legal-ep]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          test "$(git rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
           test "0.6.1" = "$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')"
           cargo +1.97.1 package --locked
           cargo +1.97.1 package --list --locked

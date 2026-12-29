@@ -1,0 +1,154 @@
+name: Exact versioned 0.6.1 actual driver guard (nonpublishing)
+on:
+  push:
+    branches: [feat/qualify-gigachess-061-legal-ep]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        tier: [real, synthetic]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/gigachess-rs
+          ref: ddde21bf11c2c6553d8008ff21a18d51b4487a55
+          path: exact-runtime
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/plybyte
+          ref: c1e48a94d69cf13ce845af015b51bbe142011088
+          path: consumers
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Exact consumer identity and identical builds, only GigaChess substituted
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          git rev-parse HEAD > evidence/candidate.txt; git -C consumers rev-parse HEAD > evidence/consumer.txt
+          test "$(git rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
+          test "$(git -C exact-runtime rev-parse HEAD:src)" = 17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b
+          git rev-parse HEAD:src > evidence/source-tree.txt
+          git -C exact-runtime rev-parse HEAD > evidence/exact-runtime.txt
+          diff -qr src exact-runtime/src
+          { rustc -vV; lscpu; free -m; } > evidence/environment.txt
+          root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock
+          cp "$lock" evidence/original.Cargo.lock
+          python3 - "$lock" <<'PY'
+          import tomllib,sys
+          p=tomllib.load(open(sys.argv[1],'rb'))['package']
+          expected={'gigachess':('0.6.0','3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77'),'chessdb':('0.5.0','24e2f57de6b29ffaa7cb43b5bca9afb8718a28c8cc5dbad07f354d1e3bb84682'),'cbvault':('0.9.1','eeb1775bcda476d61b20f8e2b016bed8feb896fd2f700705c0c6dc567e1272d7'),'scidvault':('0.3.0','8aac1e7295cb14af2f3a6c5c3fe6d93bc4e931249f26279a71442a0c4608dfb1')}
+          for name,(v,h) in expected.items():
+              rows=[x for x in p if x['name']==name]; assert len(rows)==1 and rows[0]['version']==v and rows[0]['checksum']==h,(name,rows)
+          PY
+          cargo build --locked --release --manifest-path "$manifest" --bin fixture --bin compare --bin real_driver_compare --target-dir "$RUNNER_TEMP/base-build"
+          cfg="patch.crates-io.gigachess.path=\"$root/exact-runtime\""
+          cargo update --manifest-path "$manifest" -p gigachess --config "$cfg"
+          cp "$lock" evidence/candidate.Cargo.lock
+          python3 - <<'PY'
+          import tomllib
+          def read(p):return tomllib.load(open(p,'rb'))['package']
+          a=read('evidence/original.Cargo.lock');b=read('evidence/candidate.Cargo.lock')
+          assert [x for x in a if x['name']!='gigachess']==[x for x in b if x['name']!='gigachess'],'unexpected additional lock changes'
+          g=[x for x in b if x['name']=='gigachess']; assert len(g)==1 and g[0]['version']=='0.6.0' and 'source' not in g[0],g
+          PY
+          cargo tree --locked --config "$cfg" --manifest-path "$manifest" -i gigachess > evidence/single-engine.txt
+          cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --bin fixture --bin compare --bin real_driver_compare --target-dir "$RUNNER_TEMP/candidate-build"
+      - name: Synthetic classic CBH and modern 2CBH, all native consumers
+        if: matrix.tier == 'synthetic'
+        run: |
+          set -euo pipefail
+          for family in classic native; do
+            "$RUNNER_TEMP/base-build/release/fixture" "$family" 100000 > "evidence/$family-source.txt"
+            source=$(cat "evidence/$family-source.txt")
+            find "$(dirname "$source")" -type f -print0 | sort -z | xargs -0 sha256sum > "evidence/$family-corpus.sha256"
+            for pair in baseline:1 candidate:1 candidate:2 baseline:2; do
+              side=${pair%:*}; rep=${pair#*:}; build=base-build; if [[ "$side" == candidate ]]; then build=candidate-build; fi
+              work="$RUNNER_TEMP/$family-$side-$rep"; mkdir "$work"
+              /usr/bin/time -v -o "evidence/$family-compare-$side-$rep.time.txt" "$RUNNER_TEMP/$build/release/compare" 100000 "$source" "$work/compare" > "evidence/$family-compare-$side-$rep.json"
+              /usr/bin/time -v -o "evidence/$family-cbvault-$side-$rep.time.txt" "$RUNNER_TEMP/$build/release/real_driver_compare" cbvault "$source" "$work/cbvault" 100000 15 > "evidence/$family-cbvault-$side-$rep.json"
+              rm -rf "$work"
+            done
+          done
+      - name: Public Lichess 100k immutable corpus and baseline canonical projection
+        if: matrix.tier == 'real'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq zstd time
+          mkdir -p "$RUNNER_TEMP/corpus"
+          ARC="$RUNNER_TEMP/corpus/lichess_2013-01.pgn.zst"
+          PGN="$RUNNER_TEMP/corpus/lichess-100k.pgn"
+          curl -fsSL --retry 3 -o "$ARC" https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst
+          echo "aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635  $ARC" | sha256sum -c -
+          python3 - "$ARC" "$PGN" <<'PY'
+          import hashlib, subprocess, sys
+          arc,out=sys.argv[1:]; proc=subprocess.Popen(['zstd','-dc',arc],stdout=subprocess.PIPE)
+          n=0; buf=[]
+          with open(out,'wb') as f:
+              for line in proc.stdout:
+                  if line.startswith(b'[Event ') and buf:
+                      n+=1
+                      if n<=100000:f.write(b''.join(buf))
+                      buf=[]
+                  if not buf and not line.strip():continue
+                  buf.append(line)
+              if buf:
+                  n+=1
+                  if n<=100000:f.write(b''.join(buf))
+          assert proc.wait()==0 and n==121332
+          with open(out,'rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()=='ff6a03c8e83a3727babc5064979edbee395502b14347f37922e97dbf62f42e3a'
+          PY
+          "$RUNNER_TEMP/base-build/release/real_driver_compare" pgn-stream "$PGN" "$RUNNER_TEMP/canonical" 100000 3 > evidence/input-projection.json
+          sha256sum "$RUNNER_TEMP/canonical/export.pgn" > evidence/canonical-source.sha256
+          rm -f "$ARC"
+      - name: Real PGN, ScidVault, and three durable native profiles
+        if: matrix.tier == 'real'
+        run: |
+          set -euo pipefail
+          for mode in pgn-stream pgn-resident pgn-disk scidvault compact balanced extended; do
+            for pair in baseline:1 candidate:1 candidate:2 baseline:2; do
+              side=${pair%:*}; rep=${pair#*:}; build=base-build; if [[ "$side" == candidate ]]; then build=candidate-build; fi
+              work="$RUNNER_TEMP/$mode-$side-$rep"; mkdir "$work"
+              /usr/bin/time -v -o "evidence/$mode-$side-$rep.time.txt" "$RUNNER_TEMP/$build/release/real_driver_compare" "$mode" "$RUNNER_TEMP/canonical/export.pgn" "$work" 100000 15 > "evidence/$mode-$side-$rep.json"
+              if [[ -f "$work/export.pgn" ]]; then sha256sum "$work/export.pgn" | cut -d' ' -f1 > "evidence/$mode-$side-$rep.export.sha256"; fi
+              rm -rf "$work"
+            done
+            if [[ -f "evidence/$mode-baseline-1.export.sha256" ]]; then
+              for k in baseline-2 candidate-1 candidate-2; do cmp "evidence/$mode-baseline-1.export.sha256" "evidence/$mode-$k.export.sha256"; done
+            fi
+          done
+      - name: Check complete native report identity and paired receipts
+        run: python3 exact-runtime/scripts/native-performance-070-driver-paired.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-direct-ep-consumer-070-${{ matrix.os }}-${{ matrix.tier }}
+          path: evidence/
