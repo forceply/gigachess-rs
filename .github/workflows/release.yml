@@ -72,6 +72,26 @@ jobs:
             git checkout --detach "$SOURCE"
             test "$SOURCE" = "$(git rev-parse HEAD)"
             test "$VERSION" = "$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')"
+          elif [[ "$VERSION" == 0.6.1 ]]; then
+            # Exact owner-authorized release only: preserve the qualified archive.
+            test -f "$APPROVAL"
+            jq -e --arg s "$SOURCE" --arg r "$QUALIFICATION_RUN" '.version=="0.6.1" and .source==$s and .qualification_run==$r and .source_tree=="17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b" and .archive_sha256=="5f9ff3718e0c56f3d515cf0902da08e223bf465470cbab7373160b65adad9e7f" and .runtime_qualification_source=="ddde21bf11c2c6553d8008ff21a18d51b4487a55" and .native_correctness_run=="52506734123" and .driver_confirmation_run=="52506734057" and .native_performance_run=="52501642010" and .driver_performance_run=="52501641956" and .decision_receipt=="86070d6a66fb7f8e8c4818e1870e71824e943957" and (.performance_exceptions.initial_exact_runtime_driver|length)==2 and (.performance_exceptions.versioned_driver|length)==9' "$APPROVAL"
+            test "$SOURCE" = "51922bc493b5fd4e86f9aaffc7c36eb95eba0759"
+            test "$QUALIFICATION_RUN" = "52506734174"
+            check_run() {
+              local run=$1 sha=$2 path=$3 jobs=$4
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" --arg path "$path" '.head_sha==$sha and .status=="completed" and .conclusion=="success" and .path==$path'
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" | jq -e --argjson n "$jobs" '.total_count==$n and (.jobs|length)==$n and all(.jobs[]; .status=="completed" and .conclusion=="success")'
+            }
+            check_run "$QUALIFICATION_RUN" "$SOURCE" ".github/workflows/package-061-rehearsal.yml" 1
+            check_run 52506734123 "$SOURCE" ".github/workflows/qualify-061-correctness.yml" 5
+            check_run 52506734057 "$SOURCE" ".github/workflows/native-legal-ep-consumers-070.yml" 4
+            check_run 52501642010 "ddde21bf11c2c6553d8008ff21a18d51b4487a55" ".github/workflows/native-legal-ep-bpc-070.yml" 2
+            check_run 52501641956 "ddde21bf11c2c6553d8008ff21a18d51b4487a55" ".github/workflows/native-legal-ep-consumers-070.yml" 4
+            git checkout --detach "$SOURCE"
+            test "$SOURCE" = "$(git rev-parse HEAD)"
+            test "$(git rev-parse HEAD:src)" = "17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b"
+            test "$VERSION" = "$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')"
           elif [[ -f "$APPROVAL" ]]; then
             # Never accept a generic tolerance or a new failure. The
             # approved source, run and exact flags must match byte-for-byte
@@ -92,7 +112,7 @@ jobs:
           else
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN" | jq -e --arg sha "$SOURCE" '.head_sha==$sha and .conclusion=="success" and .path==".github/workflows/prepublication-primitives.yml"'
           fi
-          if [[ "$VERSION" != 0.6.0 ]]; then
+          if [[ "$VERSION" != 0.6.0 && "$VERSION" != 0.6.1 ]]; then
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/jobs?per_page=100" > "$RUNNER_TEMP/release-jobs.json"
           git checkout --detach "$SOURCE"
           test "$SOURCE" = "$(git rev-parse HEAD)"
@@ -235,6 +255,39 @@ jobs:
                 gh release create "v$VERSION" "$archive" "$RUNNER_TEMP/verified/SHA256SUMS" --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
               elif [[ "$VERSION" == 0.5.1 && "$SOURCE" == 76dab009047e4e852b204f230fa4eb25ac49e82c ]]; then
                 gh api "repos/$GITHUB_REPOSITORY/contents/release-approvals/0.5.1.md?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/release-notes.md"
+                gh release create "v$VERSION" "$archive" "$RUNNER_TEMP/verified/SHA256SUMS" --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
+              elif [[ "$VERSION" == 0.6.1 ]]; then
+                # Clean external consumer of the actual registry package, not a path dependency.
+                mkdir -p "$RUNNER_TEMP/registry-consumer/src"
+                (
+                  cd "$RUNNER_TEMP/registry-consumer"
+                  cat > Cargo.toml <<'MANIFEST'
+          [package]
+          name = "gigachess-061-registry-consumer"
+          version = "0.0.0"
+          edition = "2021"
+          [dependencies]
+          gigachess = { version = "=0.6.1", default-features = false, features = ["replay-foundation"] }
+          MANIFEST
+                  cat > src/main.rs <<'RUST'
+          use gigachess::{Board, Variant, fen::{parse_fen,parse_fen_with_variant}};
+          fn main() {
+              let fen = "rnbqkb1r/ppppp1pp/3n1p2/8/1QP5/5P2/PP1PP1PP/RNBK1BNR b kq - 6 5";
+              let board = parse_fen(fen).unwrap();
+              assert_eq!(board.variant(), Variant::Standard);
+              assert_eq!(board.to_board96().unwrap(), parse_fen_with_variant(fen,Variant::Standard).unwrap().to_board96().unwrap());
+              assert_eq!(std::mem::size_of::<Board>(),96);
+              assert!(parse_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1").unwrap().legal_en_passant().is_some());
+              assert!(parse_fen("k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 1").unwrap().legal_en_passant().is_none());
+          }
+          RUST
+                  cargo +1.97.1 generate-lockfile
+                  python3 -c 'import tomllib; p=next(x for x in tomllib.load(open("Cargo.lock","rb"))["package"] if x["name"]=="gigachess"); assert p["version"]=="0.6.1" and p["source"].startswith("registry+") and p["checksum"]=="5f9ff3718e0c56f3d515cf0902da08e223bf465470cbab7373160b65adad9e7f"'
+                  cargo +1.97.1 run --release --locked
+                  rustup toolchain install 1.88.0 --profile minimal
+                  cargo +1.88.0 run --release --locked
+                )
+                gh api "repos/$GITHUB_REPOSITORY/contents/release-approvals/0.6.1.md?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/release-notes.md"
                 gh release create "v$VERSION" "$archive" "$RUNNER_TEMP/verified/SHA256SUMS" --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
               elif [[ "$VERSION" == 0.6.0 ]]; then
                 gh api "repos/$GITHUB_REPOSITORY/contents/release-approvals/0.6.0.md?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/release-notes.md"

@@ -1,0 +1,65 @@
+{
+  "version": "0.6.1",
+  "source": "51922bc493b5fd4e86f9aaffc7c36eb95eba0759",
+  "source_tree": "17ede3b6c13109b2b9e6e1cf767514ecbc1d1f0b",
+  "qualification_run": "52506734174",
+  "archive_sha256": "5f9ff3718e0c56f3d515cf0902da08e223bf465470cbab7373160b65adad9e7f",
+  "runtime_qualification_source": "ddde21bf11c2c6553d8008ff21a18d51b4487a55",
+  "native_correctness_run": "52506734123",
+  "driver_confirmation_run": "52506734057",
+  "native_performance_run": "52501642010",
+  "driver_performance_run": "52501641956",
+  "decision_receipt": "86070d6a66fb7f8e8c4818e1870e71824e943957",
+  "owner_approval": "Explicit owner release approval on 2026-12-29, accepting documented timing exceptions for this exact 0.6.1 candidate only.",
+  "performance_exceptions": {
+    "initial_exact_runtime_driver": [
+      {
+        "workflow": "ARM synthetic modern CBVault Elo warm",
+        "ratio": 0.9370907
+      },
+      {
+        "workflow": "x64 synthetic classic CBVault Elo+e4 first",
+        "ratio": 0.9388287
+      }
+    ],
+    "versioned_driver": [
+      {
+        "workflow": "ARM real PlyByte Extended all first",
+        "ratio": 0.7858900738310091
+      },
+      {
+        "workflow": "ARM synthetic classic CBVault Elo first",
+        "ratio": 0.9328254814786697
+      },
+      {
+        "workflow": "x64 synthetic classic SCID root ordinary median",
+        "ratio": 0.932691135965319
+      },
+      {
+        "workflow": "x64 synthetic classic SCID root ordinary warm",
+        "ratio": 0.9324554778429547
+      },
+      {
+        "workflow": "x64 synthetic modern SCID root ordinary median",
+        "ratio": 0.9398075271103551
+      },
+      {
+        "workflow": "x64 synthetic modern SCID root ordinary p95",
+        "ratio": 0.9323839721412788
+      },
+      {
+        "workflow": "x64 synthetic modern SCID root ordinary warm",
+        "ratio": 0.9398103893231788
+      },
+      {
+        "workflow": "x64 real Balanced extra file fsync",
+        "ratio": 0.9112205406497265
+      },
+      {
+        "workflow": "x64 real PGN resident prepared root first",
+        "ratio": 0.9259836382271973
+      }
+    ],
+    "historical_B_only": "Historical correction-only B x64 FEN .787–.908, repetition .714, portable FEN/make .925–.939, Win SAN .917–.931, real SCID all .886 and ARM PGN e4 .925; not final source results."
+  }
+}
