@@ -1,0 +1,135 @@
+name: Native 0.7 current-source held-out driver PGO diagnostic
+on:
+  push:
+    branches: [research/native-performance-070-driver-pgo]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/plybyte
+          ref: c1e48a94d69cf13ce845af015b51bbe142011088
+          path: consumers
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Exact source, lock, and unprofiled/instrumented consumer builds
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:src)" = bb1817a7f9c9c399746c98cd7e95e123987b037a
+          mkdir evidence; git rev-parse HEAD > evidence/candidate.txt; git rev-parse HEAD:src > evidence/source-tree.txt
+          git -C consumers rev-parse HEAD > evidence/consumer.txt
+          { rustc -vV; lscpu; free -m; } > evidence/environment.txt
+          rustup component add llvm-tools-preview
+          host=$(rustc -vV | sed -n 's/^host: //p'); echo "HOST=$host" >> "$GITHUB_ENV"
+          root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock
+          cfg="patch.crates-io.gigachess.path=\"$root\""; echo "PATCH_CFG=$cfg" >> "$GITHUB_ENV"
+          cp "$lock" evidence/original.Cargo.lock
+          cargo update --manifest-path "$manifest" -p gigachess --config "$cfg"
+          cp "$lock" evidence/candidate.Cargo.lock
+          python3 - <<'PY'
+          import tomllib
+          def read(p):return tomllib.load(open(p,'rb'))['package']
+          a=read('evidence/original.Cargo.lock');b=read('evidence/candidate.Cargo.lock')
+          assert [x for x in a if x['name']!='gigachess']==[x for x in b if x['name']!='gigachess'],'unexpected additional lock changes'
+          g=[x for x in b if x['name']=='gigachess']; assert len(g)==1 and g[0]['version']=='0.6.0' and 'source' not in g[0],g
+          PY
+          cargo tree --locked --config "$cfg" --manifest-path "$manifest" -i gigachess > evidence/single-engine.txt
+          cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --target "$host" --bin fixture --bin real_driver_compare --target-dir "$RUNNER_TEMP/unprofiled"
+          mkdir "$RUNNER_TEMP/pgo-data"
+          RUSTFLAGS="-Cprofile-generate=$RUNNER_TEMP/pgo-data" cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --target "$host" --bin real_driver_compare --target-dir "$RUNNER_TEMP/instrumented"
+      - name: Disjoint frozen training and measured real corpus
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq zstd time
+          mkdir -p "$RUNNER_TEMP/corpus"
+          ARC="$RUNNER_TEMP/corpus/lichess_2013-01.pgn.zst"
+          curl -fsSL --retry 3 -o "$ARC" https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst
+          echo "aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635  $ARC" | sha256sum -c -
+          python3 - "$ARC" "$RUNNER_TEMP/corpus" <<'PY'
+          import hashlib, subprocess, sys, pathlib
+          arc,out=sys.argv[1:]; out=pathlib.Path(out); proc=subprocess.Popen(['zstd','-dc',arc],stdout=subprocess.PIPE)
+          train=out/'train.pgn'; test=out/'test.pgn'; n=0; buf=[]; a=set()
+          with train.open('wb') as f, test.open('wb') as g:
+              def emit(buf,n):
+                  data=b''.join(buf); digest=hashlib.sha256(data).digest()
+                  if n<4096: f.write(data); a.add(digest)
+                  elif n<29096: assert digest not in a,'exact game duplicate across train/test'; g.write(data)
+              for line in proc.stdout:
+                  if line.startswith(b'[Event ') and buf: emit(buf,n); n+=1; buf=[]
+                  if not buf and not line.strip():continue
+                  buf.append(line)
+              if buf:emit(buf,n); n+=1
+          assert proc.wait()==0 and n==121332
+          print('train first 4096, held-out following 25000; no exact record duplicates')
+          for x in (train,test):print(x.name,x.stat().st_size,hashlib.sha256(x.read_bytes()).hexdigest())
+          PY
+          sha256sum "$RUNNER_TEMP/corpus/"*.pgn > evidence/corpus.sha256
+          BIN="$RUNNER_TEMP/unprofiled/$HOST/release"
+          "$BIN/real_driver_compare" pgn-stream "$RUNNER_TEMP/corpus/train.pgn" "$RUNNER_TEMP/traincanonical" 4096 3 > evidence/train-canonical.json
+          "$BIN/real_driver_compare" pgn-stream "$RUNNER_TEMP/corpus/test.pgn" "$RUNNER_TEMP/testcanonical" 25000 3 > evidence/test-canonical.json
+          sha256sum "$RUNNER_TEMP/traincanonical/export.pgn" "$RUNNER_TEMP/testcanonical/export.pgn" > evidence/canonical-corpus.sha256
+          rm -f "$ARC"
+      - name: Train complete driver applications on only the disjoint training games
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/instrumented/$HOST/release/real_driver_compare"
+          for mode in pgn-stream pgn-resident pgn-disk scidvault compact balanced extended; do
+            LLVM_PROFILE_FILE="$RUNNER_TEMP/pgo-data/%m-%p.profraw" "$BIN" "$mode" "$RUNNER_TEMP/traincanonical/export.pgn" "$RUNNER_TEMP/train-$mode" 4096 3 > "evidence/train-$mode.json"
+            rm -rf "$RUNNER_TEMP/train-$mode"
+          done
+          LLVM="$(rustc --print sysroot)/lib/rustlib/$HOST/bin/llvm-profdata"
+          "$LLVM" merge -o "$RUNNER_TEMP/driver.profdata" "$RUNNER_TEMP/pgo-data"
+          sha256sum "$RUNNER_TEMP/driver.profdata" > evidence/profile.sha256
+          "$LLVM" show --all-functions --counts --function=gigachess "$RUNNER_TEMP/driver.profdata" > evidence/giga-function-profile.txt
+          ls -l "$RUNNER_TEMP/driver.profdata" >> evidence/profile.sha256
+          manifest=consumers/research/current-driver-bench/Cargo.toml
+          RUSTFLAGS="-Cprofile-use=$RUNNER_TEMP/driver.profdata" cargo build --locked --release --manifest-path "$manifest" --config "$PATCH_CFG" --target "$HOST" --bin real_driver_compare --target-dir "$RUNNER_TEMP/profiled"
+          rm -rf "$RUNNER_TEMP/instrumented" "$RUNNER_TEMP/pgo-data"
+          for build in unprofiled profiled; do size "$RUNNER_TEMP/$build/$HOST/release/real_driver_compare"; done > evidence/binary-size.txt
+      - name: Held-out paired identical output, original release versus application PGO
+        run: |
+          set -euo pipefail
+          for mode in pgn-stream pgn-disk scidvault balanced; do
+            for pair in baseline:1 candidate:1 candidate:2 baseline:2; do
+              side=${pair%:*}; rep=${pair#*:}; build=unprofiled; if [[ "$side" == candidate ]]; then build=profiled; fi
+              work="$RUNNER_TEMP/test-$mode-$side-$rep"; mkdir "$work"
+              /usr/bin/time -v -o "evidence/$mode-$side-$rep.time.txt" "$RUNNER_TEMP/$build/$HOST/release/real_driver_compare" "$mode" "$RUNNER_TEMP/testcanonical/export.pgn" "$work" 25000 15 > "evidence/$mode-$side-$rep.json"
+              if [[ -f "$work/export.pgn" ]]; then sha256sum "$work/export.pgn" | cut -d' ' -f1 > "evidence/$mode-$side-$rep.export.sha256"; fi
+              rm -rf "$work"
+            done
+            if [[ -f "evidence/$mode-baseline-1.export.sha256" ]]; then
+              for k in baseline-2 candidate-1 candidate-2; do cmp "evidence/$mode-baseline-1.export.sha256" "evidence/$mode-$k.export.sha256"; done
+            fi
+          done
+          python3 scripts/native-performance-070-driver-paired.py evidence
+          # No library change. This is an application compiler diagnostic, not
+          # a publishable GigaChess benchmark result or optimization claim.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-current-driver-pgo-070-${{ matrix.os }}
+          path: evidence/
