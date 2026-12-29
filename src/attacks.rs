@@ -257,6 +257,51 @@ pub fn bishop_attacks(sq: u8, occ: u64) -> u64 {
     }
 }
 
+/// Exactly one known source/target slider query. Endpoints are already
+/// validated squares; occupied endpoints do not block the ray to itself.
+/// Alignment plus intervening occupancy answers just the requested target,
+/// without materializing all squares of the slider's attack set.
+#[inline(always)]
+pub(crate) fn slider_target_open<const DIAGONAL: bool,const STRAIGHT: bool>(from:u8,to:u8,occ:u64) -> bool {
+    let diag = if DIAGONAL { crate::bitboard::EMPTY_BISHOP_RAYS[from as usize] } else { 0 };
+    let orth = if STRAIGHT { crate::bitboard::EMPTY_ROOK_RAYS[from as usize] } else { 0 };
+    (diag | orth) & (1u64 << to) != 0 && BETWEEN[from as usize][to as usize] & occ == 0
+}
+
+#[cfg(test)]
+#[test]
+fn single_target_equal_to_full_slider_attacks() {
+    let mut rng=0x7875748517ad1d0du64;
+    for from in 0..64u8 {
+        // Exhaust every relevant blocker configuration separately per role.
+        for diag in [false,true] {
+            let mask = if diag { bishop_blocker_mask(crate::Square::new(from)) } else { rook_blocker_mask(crate::Square::new(from)) };
+            let mut occ=0u64;
+            loop {
+                let expected=if diag { bishop_attacks(from,occ) } else { rook_attacks(from,occ) };
+                for to in 0..64u8 {
+                    let actual=if diag { slider_target_open::<true,false>(from,to,occ) } else { slider_target_open::<false,true>(from,to,occ) };
+                    assert_eq!(actual,expected & (1u64<<to)!=0);
+                }
+                occ=occ.wrapping_sub(mask)&mask;
+                if occ==0 {break;}
+            }
+        }
+        // Arbitrary occupancy includes occupied source/destination and mixed
+        // diagonal/orthogonal blockers (queen), plus same/unaligned squares.
+        for _ in 0..512 {
+            rng^=rng<<13; rng^=rng>>7; rng^=rng<<17;
+            let b=bishop_attacks(from,rng); let r=rook_attacks(from,rng);
+            for to in 0..64u8 {
+                let bit=1u64<<to;
+                assert_eq!(slider_target_open::<true,false>(from,to,rng),b&bit!=0);
+                assert_eq!(slider_target_open::<false,true>(from,to,rng),r&bit!=0);
+                assert_eq!(slider_target_open::<true,true>(from,to,rng),(b|r)&bit!=0);
+            }
+        }
+    }
+}
+
 /// Queen attack set (rook | bishop) for `occ` occupancy from `sq`.
 #[inline]
 pub fn queen_attacks(sq: u8, occ: u64) -> u64 {

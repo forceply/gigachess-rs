@@ -4249,13 +4249,13 @@ impl Board {
             }
             r if r == Role::Knight as u8 => KNIGHT_ATT[from as usize] & bit(to) != 0,
             r if r == Role::Bishop as u8 => {
-                attacks::bishop_attacks(from, self.occupied()) & bit(to) != 0
+                attacks::slider_target_open::<true, false>(from, to, self.occupied())
             }
             r if r == Role::Rook as u8 => {
-                attacks::rook_attacks(from, self.occupied()) & bit(to) != 0
+                attacks::slider_target_open::<false, true>(from, to, self.occupied())
             }
             r if r == Role::Queen as u8 => {
-                attacks::queen_attacks(from, self.occupied()) & bit(to) != 0
+                attacks::slider_target_open::<true, true>(from, to, self.occupied())
             }
             _ => {
                 // King: one-step moves. Castling (king→own-rook words) was
