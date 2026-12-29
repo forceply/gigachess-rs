@@ -49,7 +49,7 @@ pub fn parse_fen(fen: &str) -> Result<Board, FenError> {
 /// cannot preserve this identity; retain the variant separately or use Board96.
 pub fn parse_fen_with_variant(fen: &str, variant: crate::Variant) -> Result<Board, FenError> {
     parse_fen(fen)?
-        .with_variant(variant)
+        .finalize_parsed_fen_variant(variant)
         .map_err(|e| FenError(e.to_string()))
 }
 

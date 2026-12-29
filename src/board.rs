@@ -4403,6 +4403,23 @@ impl Board {
         nodes
     }
 
+    /// Only for a board freshly constructed and reachable-validated by the
+    /// FEN parser. All Board96 masks, kings, pawns, rights geometry, EP, clocks
+    /// and caches were established during that construction; B's inferred
+    /// variant exactly detects nonstandard active castling geometry.
+    /// Do not call on arbitrary, partially cached, or editor boards; the
+    /// public `with_variant` retains the complete Board96 validation contract.
+    #[inline(always)]
+    pub(crate) fn finalize_parsed_fen_variant(mut self, variant: crate::Variant) -> Result<Self, Board96Error> {
+        let explicit960 = variant == crate::Variant::Chess960;
+        if !explicit960 && self.is_chess960() {
+            return Err(Board96Error::Castling);
+        }
+        self.set_960(explicit960);
+        debug_assert!(self.validate_board96(true).is_ok(), "FEN construction invariant");
+        Ok(self)
+    }
+
     /// Sets the FEN non-piece state and completes the placement hash. `castle_rook_sq` gives the rook square
     /// backing each right (bit 0..3 = WK, WQ, BK, BQ); rights-clearing is
     /// derived on the fly in `castle_rights_after` (close-gap D3, task 4.1 —

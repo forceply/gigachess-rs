@@ -1,0 +1,95 @@
+name: Explicit FEN actual public SI5 setup read
+on:
+  push:
+    branches: [feat/qualify-native-performance-070-explicit-fen]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-si5:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_BUILD_JOBS: 2
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            benches
+            examples
+            research/explicit-fen-si5-bench
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/gigachess-rs
+          ref: 74046d5bb68a7884af65353ffa346bf6046cee0c
+          path: exact-b
+          sparse-checkout: |
+            src
+            benches
+            examples
+            tests
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Exact same public driver and fixture, compare registry / B / candidate
+        run: |
+          set -euo pipefail
+          root=$PWD; manifest=research/explicit-fen-si5-bench/Cargo.toml;lock=research/explicit-fen-si5-bench/Cargo.lock;mkdir evidence
+          test "$(git -C exact-b rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          test "$(git rev-parse HEAD:src)" = ed9d72ec2c735feaec3fe3e4d6f08c9c13b4a8aa
+          git rev-parse HEAD:src > evidence/source-tree.txt
+          { rustc -vV; lscpu; } >evidence/environment.txt
+          curl -fsSL https://static.crates.io/crates/scidvault/scidvault-0.3.0.crate -o "$RUNNER_TEMP/scid.crate"
+          echo "8aac1e7295cb14af2f3a6c5c3fe6d93bc4e931249f26279a71442a0c4608dfb1  $RUNNER_TEMP/scid.crate"|sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/scid.crate" -C "$RUNNER_TEMP" --wildcards '*/scripts/scid5/fixtures/geometry-48130628491/*'
+          fixture="$RUNNER_TEMP/scidvault-0.3.0/scripts/scid5/fixtures/geometry-48130628491/geometry.si5"
+          sha256sum "${fixture%.si5}".{si5,sn5,sg5} >evidence/fixture.sha256
+          cargo generate-lockfile --manifest-path "$manifest"
+          cp "$lock" evidence/published.Cargo.lock
+          python3 - "$lock" <<'PY'
+          import tomllib,sys
+          p=tomllib.load(open(sys.argv[1],'rb'))['package'];expect={'gigachess':('0.6.0','3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77'),'scidvault':('0.3.0','8aac1e7295cb14af2f3a6c5c3fe6d93bc4e931249f26279a71442a0c4608dfb1'),'chessdb':('0.5.0','24e2f57de6b29ffaa7cb43b5bca9afb8718a28c8cc5dbad07f354d1e3bb84682')}
+          for n,(v,h) in expect.items():
+              x=[x for x in p if x['name']==n];assert len(x)==1 and x[0]['version']==v and x[0]['checksum']==h,(n,x)
+          PY
+          cargo build --release --locked --manifest-path "$manifest" --target-dir "$RUNNER_TEMP/published"
+          for side in baseline candidate;do
+            dir="$root";if [[ "$side" == baseline ]];then dir="$root/exact-b";fi
+            cp evidence/published.Cargo.lock "$lock"
+            cfg="patch.crates-io.gigachess.path=\"$dir\""
+            cargo update --manifest-path "$manifest" -p gigachess --config "$cfg"
+            cp "$lock" "evidence/$side.Cargo.lock"
+            cargo build --release --locked --manifest-path "$manifest" --config "$cfg" --target-dir "$RUNNER_TEMP/$side"
+          done
+          python3 - <<'PY'
+          import tomllib
+          def rows(s):return tomllib.load(open(f'evidence/{s}.Cargo.lock','rb'))['package']
+          p=rows('published');assert all([x for x in p if x['name']!='gigachess']==[x for x in rows(s) if x['name']!='gigachess'] for s in ('baseline','candidate'))
+          PY
+          for pair in published:1 baseline:1 candidate:1 candidate:2 baseline:2 published:2;do
+            side=${pair%:*};rep=${pair#*:}
+            "$RUNNER_TEMP/$side/release/gigachess-explicit-fen-si5-bench" "$fixture" >"evidence/$side-$rep.txt"
+          done
+          python3 - <<'PY'
+          import pathlib,statistics,json
+          data={};ids=set()
+          for p in pathlib.Path('evidence').glob('*-?.txt'):
+              lines=p.read_text().splitlines();assert len(lines)==12,p;ids.add(lines[0]);data[p.stem]=[int(x[3:]) for x in lines[2:]]
+          assert len(ids)==1 and len(data)==6
+          v={k:statistics.median(x) for k,x in data.items()};b=(v['baseline-1']+v['baseline-2'])/2;c=(v['candidate-1']+v['candidate-2'])/2;p=(v['published-1']+v['published-2'])/2
+          print(json.dumps(dict(identity=list(ids)[0],median_ns=v,baseline_candidate=b/c,published_candidate=p/c,baseline_control=v['baseline-1']/v['baseline-2'],candidate_control=v['candidate-1']/v['candidate-2'],published_control=v['published-1']/v['published-2']),indent=2));json.dump(dict(identity=list(ids)[0],median_ns=v,baseline_candidate=b/c,published_candidate=p/c,baseline_control=v['baseline-1']/v['baseline-2'],candidate_control=v['candidate-1']/v['candidate-2'],published_control=v['published-1']/v['published-2']),open('evidence/paired-si5.json','w'),indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-si5-explicit-fen-${{ matrix.os }}
+          path: evidence/
