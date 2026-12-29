@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check exact same-engine logical outputs and retain native timing/RSS observations.
 Scope: immutable public Lichess/owned synthetic fixture, exact same consumer source,
-exact registry dependencies; only application PGO treatment differs. No migration or publication.
+exact registry runtime dependencies and immutable public fixture commit; only application PGO treatment differs. No migration or publication.
 """
 import json, pathlib, statistics, sys
 p=pathlib.Path(sys.argv[1]); cases=sorted(x.name.removesuffix('-baseline-1.json') for x in p.glob('*-baseline-1.json'))

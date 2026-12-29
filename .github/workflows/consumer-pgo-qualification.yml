@@ -53,7 +53,12 @@ jobs:
           expected={'gigachess':('0.6.0','3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77'),'chessdb':('0.5.0','24e2f57de6b29ffaa7cb43b5bca9afb8718a28c8cc5dbad07f354d1e3bb84682'),'cbvault':('0.9.1','eeb1775bcda476d61b20f8e2b016bed8feb896fd2f700705c0c6dc567e1272d7'),'scidvault':('0.3.0','8aac1e7295cb14af2f3a6c5c3fe6d93bc4e931249f26279a71442a0c4608dfb1')}
           for name,(v,h) in expected.items():
               rows=[x for x in p if x['name']==name]; assert len(rows)==1 and rows[0]['version']==v and rows[0]['checksum']==h,(name,rows)
-          assert not any(x.get('source','').startswith('git+') for x in p)
+          # The immutable public benchmark uses an unpublished synthetic fixture generator.
+          # Its two supporting crates share the exact historical public CBVault revision.
+          fixture_source='git+https://github.com/itshak/cbvault.git?rev=08fa0cf8f1d7eaada9ae72ccc33d017c790daeac#08fa0cf8f1d7eaada9ae72ccc33d017c790daeac'
+          git_rows=[x for x in p if x.get('source','').startswith('git+')]
+          assert {x['name'] for x in git_rows}=={'cbvault-fixtures','cbvault-chess','cbvault-format'},git_rows
+          assert all(x['version']=='0.9.1' and x['source']==fixture_source for x in git_rows),git_rows
           PY
           cargo tree --locked --manifest-path "$manifest" -i gigachess > evidence/single-engine.txt
           cargo build --locked --release --manifest-path "$manifest" --target "$host" --bin fixture --bin real_driver_compare --target-dir "$RUNNER_TEMP/unprofiled"
