@@ -1,0 +1,175 @@
+name: Native 0.7 resident prepared opening linkage attribution
+on:
+  push:
+    branches: [research/native-performance-070-resident-linkage]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        allocation: [a, b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/plybyte
+          ref: c1e48a94d69cf13ce845af015b51bbe142011088
+          path: consumers
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Same pinned harness with separate prepared statistics, registry/path/source controls
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:src)" = bb1817a7f9c9c399746c98cd7e95e123987b037a
+          mkdir evidence; git rev-parse HEAD > evidence/candidate.txt; git rev-parse HEAD:src > evidence/source-tree.txt
+          git -C consumers rev-parse HEAD > evidence/consumer.txt
+          { rustc -vV; lscpu; free -m; } > evidence/environment.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('consumers/research/current-driver-bench/src/bin/real_driver_compare.rs'); s=p.read_text(); old='''        query_results.insert(format!("{label}_prepared"),json!({
+            "output":prepared_output,"first_after_preparation_ns":first,
+            "preparation_ns":prep_ns,"retained_bytes":prepared.retained_bytes(),"samples_ns":samples
+        }));'''
+          new='''        // Supplemental component timings, after the unchanged combined original.
+        let (count_only, count_samples, count_first) = sample(repeats, || {
+            db.read(&c, |s| s.prepared_opening_count(&prepared)).unwrap()
+        });
+        let (stat_only, stat_samples, stat_first) = sample(repeats, || {
+            db.read(&c, |s| s.prepared_opening_statistics(&prepared)).unwrap()
+        });
+        let (row_only, row_samples, row_first) = sample(repeats, || {
+            db.read(&c, |s| s.prepared_opening_rows(&prepared, &all, &target, &req)).unwrap()
+        });
+        assert_eq!(count_only, ordinary_count);
+        assert_eq!(stat_only.continuations, ordinary_stats);
+        let component_ids:Vec<_> = row_only.page.ids.into_iter().map(ordinal).collect();
+        assert_eq!(serde_json::to_value(component_ids).unwrap(), prepared_output[2]);
+        query_results.insert(format!("{label}_prepared"),json!({
+            "output":prepared_output,"first_after_preparation_ns":first,
+            "preparation_ns":prep_ns,"retained_bytes":prepared.retained_bytes(),"samples_ns":samples,
+            "count_first_ns":count_first,"count_samples_ns":count_samples,
+            "statistics_first_ns":stat_first,"statistics_samples_ns":stat_samples,
+            "page_first_ns":row_first,"page_samples_ns":row_samples
+        }));'''
+          assert s.count(old)==1; p.write_text(s.replace(old,new))
+          PY
+          git -C consumers diff > evidence/disposable-benchmark-only.patch
+          root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock
+          cp "$lock" evidence/original.Cargo.lock
+          cargo build --locked --release --manifest-path "$manifest" --bin real_driver_compare --target-dir "$RUNNER_TEMP/base-build"
+          # A: exact registry package; B: identical published archive from an absolute path.
+          mkdir -p "$RUNNER_TEMP/engine"; curl -fsSL https://static.crates.io/crates/gigachess/gigachess-0.6.0.crate -o "$RUNNER_TEMP/base.crate"
+          echo "3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77  $RUNNER_TEMP/base.crate" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/base.crate" -C "$RUNNER_TEMP/engine"
+          path="$RUNNER_TEMP/engine/gigachess-0.6.0"; cfg="patch.crates-io.gigachess.path=\"$path\""
+          cargo update --manifest-path "$manifest" -p gigachess --config "$cfg"
+          cp "$lock" evidence/path.Cargo.lock
+          python3 - <<'PY'
+          import tomllib
+          def read(p):return tomllib.load(open(p,'rb'))['package']
+          a=read('evidence/original.Cargo.lock');b=read('evidence/path.Cargo.lock')
+          assert [x for x in a if x['name']!='gigachess']==[x for x in b if x['name']!='gigachess']
+          g=[x for x in b if x['name']=='gigachess']; assert len(g)==1 and g[0]['version']=='0.6.0' and 'source' not in g[0]
+          PY
+          (cd "$path"; find src -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/path-published-source.sha256
+          cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --bin real_driver_compare --target-dir "$RUNNER_TEMP/path-build"
+          # C: same path, same normalized Cargo manifest, same lock, only production src replaced.
+          diff -q "$path/build.rs" "$root/build.rs"
+          (cd "$path"; sha256sum Cargo.toml Cargo.lock build.rs scripts/own_magics.rs) > evidence/control-metadata.sha256
+          rm -rf "$path/src"; cp -r "$root/src" "$path/src"
+          (cd "$path"; sha256sum -c "$root/evidence/control-metadata.sha256")
+          (cd "$path"; find src -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/path-selected-source.sha256
+          cmp "$lock" evidence/path.Cargo.lock
+          cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --bin real_driver_compare --target-dir "$RUNNER_TEMP/selected-build"
+          cmp "$lock" evidence/path.Cargo.lock
+      - name: Public Lichess 100k immutable corpus and baseline canonical projection
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq zstd time
+          mkdir -p "$RUNNER_TEMP/corpus"
+          ARC="$RUNNER_TEMP/corpus/lichess_2013-01.pgn.zst"
+          PGN="$RUNNER_TEMP/corpus/lichess-100k.pgn"
+          curl -fsSL --retry 3 -o "$ARC" https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst
+          echo "aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635  $ARC" | sha256sum -c -
+          python3 - "$ARC" "$PGN" <<'PY'
+          import hashlib, subprocess, sys
+          arc,out=sys.argv[1:]; proc=subprocess.Popen(['zstd','-dc',arc],stdout=subprocess.PIPE)
+          n=0; buf=[]
+          with open(out,'wb') as f:
+              for line in proc.stdout:
+                  if line.startswith(b'[Event ') and buf:
+                      n+=1
+                      if n<=100000:f.write(b''.join(buf))
+                      buf=[]
+                  if not buf and not line.strip():continue
+                  buf.append(line)
+              if buf:
+                  n+=1
+                  if n<=100000:f.write(b''.join(buf))
+          assert proc.wait()==0 and n==121332
+          with open(out,'rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()=='ff6a03c8e83a3727babc5064979edbee395502b14347f37922e97dbf62f42e3a'
+          PY
+          "$RUNNER_TEMP/base-build/release/real_driver_compare" pgn-stream "$PGN" "$RUNNER_TEMP/canonical" 100000 3 > evidence/input-projection.json
+          sha256sum "$RUNNER_TEMP/canonical/export.pgn" > evidence/canonical-source.sha256
+          rm -f "$ARC"
+      - name: Three source/identity arms, three balanced blocks with exact output parity
+        run: |
+          set -euo pipefail
+          for block in {1..3}; do
+            mkdir "evidence/block-$block"
+            case "$block" in
+              1) order=(base:1 path:1 selected:1 selected:2 path:2 base:2) ;;
+              2) order=(path:1 selected:1 base:1 base:2 selected:2 path:2) ;;
+              3) order=(selected:1 base:1 path:1 path:2 base:2 selected:2) ;;
+            esac
+            for arm in "${order[@]}"; do
+              side=${arm%:*}; rep=${arm#*:}; work="$RUNNER_TEMP/linkage-$block-$side-$rep"; mkdir "$work"
+              prefix="evidence/block-$block/$side-$rep"
+              /usr/bin/time -v -o "$prefix.time.txt" "$RUNNER_TEMP/$side-build/release/real_driver_compare" pgn-resident "$RUNNER_TEMP/canonical/export.pgn" "$work" 100000 15 > "$prefix.json"
+              sha256sum "$work/export.pgn" | cut -d' ' -f1 > "$prefix.export.sha256"
+              rm -rf "$work"
+            done
+            for side in base path selected; do for rep in 1 2; do cmp "evidence/block-$block/base-1.export.sha256" "evidence/block-$block/$side-$rep.export.sha256"; done; done
+          done
+          python3 - <<'PY'
+          import json,statistics as st,pathlib
+          root=pathlib.Path('evidence'); arms={(k,s,r):json.load(open(root/f'block-{k}/{s}-{r}.json')) for k in range(1,4) for s in ('base','path','selected') for r in (1,2)}
+          def logical(x):
+              if isinstance(x,dict):return {k:logical(v) for k,v in x.items() if not(k.endswith('_ns') or k in ('retained_bytes','stored_bytes'))}
+              if isinstance(x,list):return [logical(v) for v in x]
+              return x
+          ident=logical(arms[(1,'base',1)]); assert all(logical(x)==ident for x in arms.values())
+          keys=['samples_ns','count_samples_ns','statistics_samples_ns','page_samples_ns'];rows=[]
+          for q in ('opening_root_prepared','opening_e4_prepared'):
+              for key in keys:
+                  blocks=[]
+                  for k in range(1,4):
+                      a={s:[st.median(arms[(k,s,r)]['measurements']['queries'][q][key]) for r in (1,2)] for s in ('base','path','selected')}
+                      blocks.append({'block':k,'ns':a,'registry_over_identical_path':st.median(a['base'])/st.median(a['path']),'identical_path_over_selected_source':st.median(a['path'])/st.median(a['selected']),'registry_over_selected':st.median(a['base'])/st.median(a['selected']),'controls':{s:v[0]/v[1] for s,v in a.items()}})
+                  rows.append({'query':q,'measurement':key,'blocks':blocks,'median_registry_over_path':st.median(x['registry_over_identical_path'] for x in blocks),'median_path_over_selected':st.median(x['identical_path_over_selected_source'] for x in blocks),'median_registry_over_selected':st.median(x['registry_over_selected'] for x in blocks)})
+          (root/'resident-linkage.json').write_text(json.dumps({'identity':ident,'rows':rows},indent=2)); print([(r['query'],r['measurement'],r['median_registry_over_path'],r['median_path_over_selected'],r['median_registry_over_selected']) for r in rows])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-selected-resident-linkage-070-${{ matrix.allocation }}
+          path: evidence/
