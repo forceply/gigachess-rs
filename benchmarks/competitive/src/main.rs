@@ -674,6 +674,44 @@ fn corpus(label: &str, real: Option<&str>) {
     row!("replay_certified_full_observed_each_ply",label,plies,
         "giga_certified_full"=>||{for c in &certified{let b=c.replay_full(|b,_|{bb((b.zobrist(),b.checkers_bb()));Flow::Continue});bb(b);}},
         "shakmaty_roleaware_incremental"=>||{for x in &games{let mut b=S::default();let mut h=b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal);bb((h.0,b.checkers().0));for &m in &x.1{let next=b.update_zobrist_hash(h,m,EnPassantMode::PseudoLegal);b.play_unchecked(m);h=next.unwrap_or_else(||b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));bb((h.0,b.checkers().0));}bb(b);}});
+    // One-byte-per-ply plan hypothesis. Baseline uses the existing prepared
+    // directory for precisely the same logical replay+refresh contract.
+    #[cfg(feature="plan-candidate")]
+    let plans:Vec<_>=certified.iter().map(|c|c.prepare_logical_roles()).collect();
+    #[cfg(feature="plan-candidate")]
+    for (plan,(w,cert)) in plans.iter().zip(words.iter().zip(&certified)) {
+        assert_eq!(plan.metadata_bytes(),w.len());
+        let mut observed=Vec::new();plan.replay_positions(|b,_|{let mut b=*b;b.refresh_caches().unwrap();observed.push(b.to_board96().unwrap());Flow::Continue});
+        cert.replay_full(|b,ply|{assert_eq!(b.to_board96().unwrap(),observed[ply]);Flow::Continue});
+    }
+    row!("replay_role_plan_reuse_endpoint",label,plies,"giga_plan"=>||{
+        #[cfg(feature="plan-candidate")]
+        for p in &plans {let mut b=p.replay_positions(|_,_|Flow::Continue);b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}
+        #[cfg(not(feature="plan-candidate"))]
+        for c in &certified{let mut b=c.replay_positions_prepared_directory(&directory,|_,_|Flow::Continue).unwrap();b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}
+    });
+    row!("replay_role_plan_prepare_and_endpoint",label,plies,"giga_plan"=>||{
+        for c in &certified {
+            #[cfg(feature="plan-candidate")]
+            let mut b=c.prepare_logical_roles().replay_positions(|_,_|Flow::Continue);
+            #[cfg(not(feature="plan-candidate"))]
+            let mut b=c.replay_positions_prepared_directory(&directory,|_,_|Flow::Continue).unwrap();
+            b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);
+        }
+    });
+    row!("replay_role_plan_cold_full_endpoint",label,plies,"giga_plan"=>||{
+        let st=Board::startpos();let v=ValidatedReplayStart::new(&st).unwrap();
+        #[cfg(not(feature="plan-candidate"))]
+        let dir=v.prepare_directory();
+        for w in &words {
+            let c=v.certify_words_independent(w,false).unwrap();
+            #[cfg(feature="plan-candidate")]
+            let mut b=c.prepare_logical_roles().replay_positions(|_,_|Flow::Continue);
+            #[cfg(not(feature="plan-candidate"))]
+            let mut b=c.replay_positions_prepared_directory(&dir,|_,_|Flow::Continue).unwrap();
+            b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);
+        }
+    });
     // Native hashless checked lane: identical obligations on both GigaChess
     // revisions. Verify every endpoint after explicit cache refresh outside timing.
     for game in &games {

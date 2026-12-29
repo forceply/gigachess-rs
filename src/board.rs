@@ -3443,6 +3443,52 @@ impl Board {
         }else{None}
     }
 
+    // One byte per certified logical transition: mover 0..5, victim
+    // 0..5 or 7 for quiet, bit 6 exceptional. Never persisted or exposed
+    // as a standalone token. Only the immutable certified stream can build it.
+    #[cfg(feature = "replay-foundation")]
+    pub(crate) fn prepare_logical_role_word(&mut self, mv: Move, directory: &mut [Role; 64]) -> u8 {
+        let side = self.turn();
+        let from = mv.from();
+        let to = mv.to();
+        let target = bit(to.0);
+        let enemy = self.occ[side.other().index()] & target;
+        let code = if mv.is_null() || mv.word() >> 12 != 0 || self.occ[side.index()] & target != 0 {
+            64
+        } else {
+            let role = directory[from.index()];
+            if role == Role::Pawn && from.file() != to.file() && enemy == 0 {
+                64
+            } else {
+                let victim = if enemy == 0 { 7 } else { directory[to.index()] as u8 };
+                role as u8 | (victim << 3)
+            }
+        };
+        self.independent_directory_forward::<false>(mv, directory);
+        code
+    }
+
+    #[cfg(feature = "replay-foundation")]
+    #[inline(always)]
+    pub(crate) fn independent_planned_logical_forward(&mut self, mv: Move, code: u8) {
+        if code & 64 != 0 {
+            self.independent_exception::<false>(mv);
+            return;
+        }
+        let side = self.turn();
+        let from = mv.from();
+        let to = mv.to();
+        let role = (code & 7) as usize;
+        let victim = (code >> 3) as usize;
+        let enemy = if victim != 7 {
+            let target = bit(to.0);
+            self.roles[victim] &= !target;
+            self.occ[side.other().index()] &= !target;
+            target
+        } else { 0 };
+        self.update_ordinary_state(side, from, to, role, enemy);
+    }
+
     #[cfg(feature = "replay-foundation")]
     #[cold]
     #[inline(never)]

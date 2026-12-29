@@ -431,7 +431,47 @@ pub mod foundation {
         words: &'a [u16],
     }
 
+    /// An ephemeral one-byte-per-ply logical plan for one exact certified
+    /// immutable word borrow and start. No new storage format or cache contract.
+    /// The plan cannot be attached to another game or supplied by callers.
+    pub struct PreparedLogicalReplay<'a> {
+        start: &'a Board,
+        words: &'a [u16],
+        metadata: Box<[u8]>,
+    }
+
+    impl PreparedLogicalReplay<'_> {
+        /// Replay logical positions with original callback/cancellation order.
+        /// Like the existing directory replay, derived Polyglot/checker caches
+        /// are stale until the caller explicitly calls `refresh_caches`.
+        #[inline(always)]
+        pub fn replay_positions<F>(&self, mut callback: F) -> Board
+        where F: FnMut(&Board, usize) -> Flow {
+            let mut board = *self.start;
+            if callback(&board, 0) == Flow::Break { return board; }
+            for (i, (&word, &code)) in self.words.iter().zip(self.metadata.iter()).enumerate() {
+                board.independent_planned_logical_forward(Move::from_word(word), code);
+                if callback(&board, i + 1) == Flow::Break { break; }
+            }
+            board
+        }
+        /// Size of the extra non-persistent per-game metadata in bytes.
+        pub fn metadata_bytes(&self) -> usize { self.metadata.len() }
+    }
+
     impl<'a> SharedStartCertifiedWords<'a> {
+        /// Prepare a reusable logical-only plan from this exact already-certified
+        /// stream; construction makes one logical pass, never skips certification.
+        pub fn prepare_logical_roles(&self) -> PreparedLogicalReplay<'a> {
+            let mut b = *self.start;
+            let mut directory = b.independent_role_directory();
+            let mut meta = Vec::with_capacity(self.words.len());
+            for &word in self.words {
+                meta.push(b.prepare_logical_role_word(Move::from_word(word), &mut directory));
+            }
+            PreparedLogicalReplay { start: self.start, words: self.words, metadata: meta.into_boxed_slice() }
+        }
+
         #[inline(always)]
         pub fn replay_fast_events_prepared_directory<F>(
             &self, prepared:&PreparedReplayDirectory<'_>, mut callback:F

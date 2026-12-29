@@ -15,6 +15,7 @@ ferrum = { package = "ferrum-movegen", git = "https://github.com/TheChii/ferrum-
 
 [features]
 candidate-api = []
+plan-candidate = []
 pext = ["gigachess/pext", "cozy-chess/pext", "ferrum/pext"]
 
 [profile.release]
