@@ -1,0 +1,12 @@
+[package]
+name = "forceply-million-runner"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[dependencies]
+gigachess = { version = "=0.6.1", default-features = false, features=["replay-foundation"] }
+shakmaty = "=0.31.0"
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"

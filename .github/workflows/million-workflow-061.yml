@@ -1,0 +1,96 @@
+name: GigaChess 0.6.1 equivalent million-game workflows
+on:
+  push:
+    branches: [research/qualify-061-million-workflows]
+    paths: ['benchmarks/million-workflow/**','.github/workflows/million-workflow-061.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  equivalent-million:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      RUSTFLAGS: "-C target-cpu=native"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+      - name: Identity and exact authorized public corpus
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          { git rev-parse HEAD; rustc +1.97.1 -vV; uname -a; lscpu; free -m; df -h "$RUNNER_TEMP"; } > evidence/environment.txt
+          path=benchmarks/million-workflow
+          cp "$path/runner/Cargo.lock" evidence/runner.Cargo.lock
+          cp "$path/preprocess/Cargo.lock" evidence/preprocess.Cargo.lock
+          curl --fail --location --retry 3 https://static.crates.io/crates/gigachess/gigachess-0.6.1.crate -o "$RUNNER_TEMP/gigachess-0.6.1.crate"
+          printf '%s  %s\n' 5f9ff3718e0c56f3d515cf0902da08e223bf465470cbab7373160b65adad9e7f "$RUNNER_TEMP/gigachess-0.6.1.crate" | sha256sum -c -
+          sha256sum "$RUNNER_TEMP/gigachess-0.6.1.crate" > evidence/registry.sha256
+          python3 - <<'PY'
+          import pathlib,json,os,shutil,subprocess
+          root=pathlib.Path('benchmarks/million-workflow/data'); work=pathlib.Path(os.environ['RUNNER_TEMP'])
+          m=json.loads((root/'native-manifest.json').read_text())['tiers']['standard']
+          assert shutil.disk_usage(work).free > 8*1024**3, 'insufficient hosted disk'
+          archive=work/'fixture.tar.zst'
+          subprocess.run(['curl','--fail','--location','--retry','3',m['url'],'-o',str(archive)],check=True)
+          raw=subprocess.check_output(['python3',str(root/'native-fixtures.py'),str(archive),m['sha256'],m['stem'],str(work/'native')],text=True)
+          assert json.loads(raw)==m['members']
+          pathlib.Path('evidence/source-members.json').write_text(raw)
+          pathlib.Path('evidence/source-manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+          archive.unlink()
+          PY
+      - name: Isolated exact registry builds and strict harness checks
+        run: |
+          set -euo pipefail
+          for arm in preprocess runner; do
+            manifest="benchmarks/million-workflow/$arm/Cargo.toml"
+            cargo +1.97.1 fmt --manifest-path "$manifest" -- --check
+            cargo +1.97.1 clippy --manifest-path "$manifest" --locked --target-dir "$RUNNER_TEMP/$arm-check" -- -D warnings
+            cargo +1.97.1 tree --manifest-path "$manifest" --locked > "evidence/$arm.tree.txt"
+            cargo +1.97.1 build --manifest-path "$manifest" --locked --release --target-dir "$RUNNER_TEMP/$arm-build"
+          done
+          sha256sum "$RUNNER_TEMP/preprocess-build/release/forceply-million-preprocess" "$RUNNER_TEMP/runner-build/release/forceply-million-runner" > evidence/binaries.sha256
+      - name: Prepare and independently verify every one-million mainline record
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v -o evidence/preprocess.resources "$RUNNER_TEMP/preprocess-build/release/forceply-million-preprocess" "$RUNNER_TEMP/native/realistic-1000000.cbh" "$RUNNER_TEMP/corpus.words" > evidence/preprocess.txt
+          /usr/bin/time -v -o evidence/prepare.resources "$RUNNER_TEMP/runner-build/release/forceply-million-runner" prepare "$RUNNER_TEMP/corpus.words" "$RUNNER_TEMP/corpus.san" > evidence/prepare.json
+          sha256sum "$RUNNER_TEMP/corpus.words" "$RUNNER_TEMP/corpus.san" > evidence/prepared-inputs.sha256
+          wc -c "$RUNNER_TEMP/corpus.words" "$RUNNER_TEMP/corpus.san" > evidence/prepared-inputs.bytes
+          python3 -c 'import json;x=json.load(open("evidence/prepare.json"));assert (x["games"],x["plies"])==(1000000,66636922)'
+      - name: Three independent rotating paired blocks with first/repeated passes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,os,subprocess,json
+          work=pathlib.Path(os.environ['RUNNER_TEMP']);e=pathlib.Path('evidence')
+          exe=work/'runner-build/release/forceply-million-runner';ref=json.loads((e/'prepare.json').read_text());order=[]
+          for block in range(3):
+              for lane in ['packed','san','observed']:
+                  arms=['giga','giga-cert','shakmaty'] if lane=='packed' else ['giga','shakmaty']
+                  shift=block%len(arms)
+                  for arm in arms[shift:]+arms[:shift]:
+                      label=f'{block+1}-{lane}-{arm}';order.append(label)
+                      with (e/(label+'.json')).open('w') as f:
+                          subprocess.run(['/usr/bin/time','-v','-o',str(e/(label+'.resources')),str(exe),'run',str(work/'corpus.words'),str(work/'corpus.san'),arm,lane,'2'],stdout=f,check=True)
+                      row=json.loads((e/(label+'.json')).read_text())
+                      assert row['games']==ref['games'] and row['plies']==ref['plies']
+                      assert row['digest']==ref['full_observation_digest' if lane=='observed' else 'endpoint_digest'],label
+                      assert len(row['times_ns'])==2 and all(x>0 for x in row['times_ns'])
+          (e/'order.json').write_text(json.dumps(order,indent=2)+'\n')
+          print('42 actual complete million-game timed passes with independently prepared exact outputs')
+          PY
+          sha256sum evidence/* > evidence/RESULTS-SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: million-workflow-${{ matrix.runner }}
+          path: evidence
