@@ -4185,9 +4185,6 @@ impl Board {
             return false;
         }
 
-        let df = (to & 7).abs_diff(from & 7);
-        let dr = (to / 8) as i32 - (from / 8) as i32;
-
         // Castling is encoded king-from → rook-square (ADR-003, decision D3):
         // a king move landing on the mover's own rook. Checked before the
         // generic own-piece rejection below.
@@ -4201,46 +4198,39 @@ impl Board {
         match role {
             r if r == Role::Pawn as u8 => {
                 let white = us == Color::White;
-                let push: i32 = if white { 8 } else { -8 };
-                let to_is_promo = if white { to / 8 == 7 } else { to / 8 == 0 };
-                // Promotion bit must be present exactly on the last rank.
-                if mv.promotion().is_some() != to_is_promo || mv.promotion() == Some(Role::King) {
+                let push: i16 = if white { 8 } else { -8 };
+                let to_rank = to >> 3;
+                let to_is_promo = to_rank == if white { 7 } else { 0 };
+                // The packed promotion range has already been checked above.
+                if (promo != 0) != to_is_promo {
                     return false;
                 }
-                if df == 0 {
-                    if self.occ[0] & bit(to) != 0 || self.occ[1] & bit(to) != 0 {
+                let delta = to as i16 - from as i16;
+                let target = bit(to);
+                let occupied = self.occupied();
+                // A rank-sized signed delta cannot cross a file boundary.
+                if delta == push {
+                    return occupied & target == 0;
+                }
+                if delta == 2 * push {
+                    if from >> 3 != if white { 1 } else { 6 } {
                         return false;
                     }
-                    let sq_diff = to as i32 - from as i32;
-                    if sq_diff == push {
-                        true
-                    } else if sq_diff == 2 * push {
-                        if from / 8 != if white { 1 } else { 6 } {
-                            return false;
-                        }
-                        let mid = ((from as i32 + to as i32) / 2) as u8;
-                        if self.occ[0] & bit(mid) != 0 || self.occ[1] & bit(mid) != 0 {
-                            return false;
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                } else if df == 1 && dr == push.signum() {
-                    if self.occ[them.index()] & bit(to) != 0 {
-                        true
-                    } else if self.occ[us.index()] & bit(to) != 0 {
-                        false
-                    } else {
-                        if to != self.ep || to / 8 != if white { 5 } else { 2 } {
-                            return false;
-                        }
-                        let victim = if white { to - 8 } else { to + 8 };
-                        self.piece_bb(them, Role::Pawn) & bit(victim) != 0
-                    }
-                } else {
-                    false
+                    return occupied & (target | bit(((from as u16 + to as u16) / 2) as u8)) == 0;
                 }
+                // The existing attack tables encode exact direction and file edges.
+                // Own-target rejection has already occurred before dispatch.
+                if PAWN_ATT[us.index()][from as usize] & target == 0 {
+                    return false;
+                }
+                if self.occ[them.index()] & target != 0 {
+                    return true;
+                }
+                if to != self.ep || to_rank != if white { 5 } else { 2 } {
+                    return false;
+                }
+                let victim = if white { to - 8 } else { to + 8 };
+                self.piece_bb(them, Role::Pawn) & bit(victim) != 0
             }
             r if r == Role::Knight as u8 => KNIGHT_ATT[from as usize] & bit(to) != 0,
             r if r == Role::Bishop as u8 => {
