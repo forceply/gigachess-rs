@@ -1,7 +1,7 @@
-name: Native 0.7 resident prepared opening linkage attribution
+name: Native 0.7 original resident binary layout attribution
 on:
   push:
-    branches: [research/native-performance-070-resident-linkage]
+    branches: [research/native-performance-070-uninstrumented-layout]
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,8 +43,8 @@ jobs:
           mkdir evidence; git rev-parse HEAD > evidence/candidate.txt; git rev-parse HEAD:src > evidence/source-tree.txt
           git -C consumers rev-parse HEAD > evidence/consumer.txt
           { rustc -vV; lscpu; free -m; } > evidence/environment.txt
-          python3 scripts/native-performance-070-prepared-components.py
-          git -C consumers diff > evidence/disposable-benchmark-only.patch
+          git -C consumers diff --exit-code
+          git -C consumers status --porcelain > evidence/unmodified-harness.txt
           root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock
           cp "$lock" evidence/original.Cargo.lock
           cargo build --locked --release --manifest-path "$manifest" --bin real_driver_compare --target-dir "$RUNNER_TEMP/base-build"
@@ -73,6 +73,12 @@ jobs:
           cmp "$lock" evidence/path.Cargo.lock
           cargo build --locked --release --manifest-path "$manifest" --config "$cfg" --bin real_driver_compare --target-dir "$RUNNER_TEMP/selected-build"
           cmp "$lock" evidence/path.Cargo.lock
+          for arm in base path selected; do
+            bin="$RUNNER_TEMP/$arm-build/release/real_driver_compare"
+            size "$bin" > evidence/$arm.binary-size.txt
+            nm -n -S -C "$bin" | grep -E "opening|stats_for_moves|prepared|record_by_id|score|query::" > evidence/$arm.symbols.txt || true
+            objdump -d -C "$bin" | awk '/^[0-9a-f]+ </ {active=($0 ~ /opening|stats_for_moves|prepared|record_by_id/)} active {print}' | gzip -c > evidence/$arm.opening.asm.gz
+          done
       - name: Public Lichess 100k immutable corpus and baseline canonical projection
         run: |
           set -euo pipefail
@@ -130,7 +136,7 @@ jobs:
               if isinstance(x,list):return [logical(v) for v in x]
               return x
           ident=logical(arms[(1,'base',1)]); assert all(logical(x)==ident for x in arms.values())
-          keys=['samples_ns','count_samples_ns','statistics_samples_ns','page_samples_ns'];rows=[]
+          keys=['samples_ns','first_after_preparation_ns','preparation_ns'];rows=[]
           for q in ('opening_root_prepared','opening_e4_prepared'):
               for key in keys:
                   blocks=[]
@@ -143,5 +149,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-selected-resident-linkage-070-${{ matrix.allocation }}
+          name: native-uninstrumented-resident-layout-070-${{ matrix.allocation }}
           path: evidence/
