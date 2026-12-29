@@ -1,0 +1,118 @@
+name: Current native consumer hot path profile
+on:
+  push:
+    branches: [research/native-consumer-hotpaths-070]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+      CARGO_PROFILE_RELEASE_DEBUG: 1
+      RUSTFLAGS: -C force-frame-pointers=yes
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+      - uses: actions/checkout@v4
+        with:
+          repository: forceply/plybyte
+          ref: c1e48a94d69cf13ce845af015b51bbe142011088
+          path: consumers
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Profile build of exact current registry consumer dependencies
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          git rev-parse HEAD > evidence/candidate.txt
+          git -C consumers rev-parse HEAD > evidence/consumer.txt
+          { rustc -vV; lscpu; uname -a; cat /proc/sys/kernel/perf_event_paranoid; } > evidence/environment.txt
+          manifest=consumers/research/current-driver-bench/Cargo.toml
+          lock=consumers/research/current-driver-bench/Cargo.lock
+          cp "$lock" evidence/original.Cargo.lock
+          # Diagnostic harness only: current published PGN 0.4 alongside
+          # PlyByte's actual 0.3.2 requirement. No runtime/source changes.
+          sed -i 's/^pgnvault-core = "=0.3.2"/pgnvault-core = "=0.4.0"/;s/^pgnvault-driver = "=0.3.2"/pgnvault-driver = "=0.4.0"/' "$manifest"
+          cargo update --manifest-path "$manifest" --workspace
+          python3 - "$lock" <<'PY'
+          import tomllib,sys
+          p=tomllib.load(open(sys.argv[1],'rb'))['package']
+          exp={'gigachess':('0.6.0','3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77'),'pgnvault-core':('0.4.0','6f4ff0814d06919a9f4f06d92788814ced55e373c34490f62b793e91d9bfca81'),'pgnvault-driver':('0.4.0','3d102b258a1ec73375f5101e5602279931a7bd1f9c06b607dbf7dffba950490f'),'cbvault':('0.9.1','eeb1775bcda476d61b20f8e2b016bed8feb896fd2f700705c0c6dc567e1272d7'),'scidvault':('0.3.0','8aac1e7295cb14af2f3a6c5c3fe6d93bc4e931249f26279a71442a0c4608dfb1')}
+          for n,(v,h) in exp.items():
+              rows=[x for x in p if x['name']==n and x['version']==v and x.get('checksum')==h]; assert len(rows)==1,(n,rows)
+          assert len([x for x in p if x['name']=='gigachess'])==1
+          PY
+          cp "$lock" evidence/current.Cargo.lock
+          cargo tree --locked --manifest-path "$manifest" -i gigachess > evidence/single-engine.txt
+          cargo build --locked --release --manifest-path "$manifest" --bin real_driver_compare --bin fixture --target-dir "$RUNNER_TEMP/profile"
+          sha256sum consumers/research/current-driver-bench/src/bin/{fixture,real_driver_compare}.rs > evidence/harness-source.sha256
+      - name: Obtain public real 100k games and synthetic binary decoder corpus
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq zstd time
+          mkdir -p "$RUNNER_TEMP/corpus"
+          arc="$RUNNER_TEMP/corpus/2013-01.pgn.zst"
+          curl -fsSL --retry 3 -o "$arc" https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst
+          echo "aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635  $arc" | sha256sum -c -
+          python3 - "$arc" "$RUNNER_TEMP/corpus/games.pgn" <<'PY'
+          import subprocess,sys
+          child=subprocess.Popen(['zstd','-dc',sys.argv[1]],stdout=subprocess.PIPE);count=0
+          with open(sys.argv[2],'wb') as f:
+              for line in child.stdout:
+                  if line.startswith(b'[Event '):count+=1
+                  if count>100000:break
+                  f.write(line)
+          child.stdout.close();child.wait();assert count==100001
+          PY
+          sha256sum "$RUNNER_TEMP/corpus/games.pgn" > evidence/corpus.sha256
+          bin="$RUNNER_TEMP/profile/release"
+          "$bin/real_driver_compare" pgn-stream "$RUNNER_TEMP/corpus/games.pgn" "$RUNNER_TEMP/canonical" 100000 3 > evidence/canonical.json
+          sha256sum "$RUNNER_TEMP/canonical/export.pgn" >> evidence/corpus.sha256
+          for family in classic native;do "$bin/fixture" "$family" 100000 > "evidence/$family-source.txt";done
+          rm -f "$arc"
+      - name: Sample CPU stacks and counters when kernel permits, no timing claims
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/profile/release/real_driver_compare"
+          if ! perf --version; then sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" || true; fi
+          if ! sudo perf stat -e task-clock true > evidence/perf-access.txt 2>&1; then
+            echo 'Hosted runner does not permit even software event profiling; no fabricated hardware metrics.' >> evidence/perf-access.txt
+            exit 0
+          fi
+          perf --version >> evidence/perf-access.txt
+          for mode in pgn-stream pgn-resident pgn-disk scidvault classic-cbvault native-cbvault; do
+            arg="$mode"; src="$RUNNER_TEMP/canonical/export.pgn"
+            if [[ "$mode" == *-cbvault ]]; then arg=cbvault; src=$(cat "evidence/${mode%-cbvault}-source.txt"); fi
+            work="$RUNNER_TEMP/$mode"; mkdir "$work"
+            # Profile workload, not benchmark: sampling overhead is explicitly unqualified.
+            sudo perf record -o "$RUNNER_TEMP/$mode.data" -e cpu-clock -F 199 --call-graph fp -- "$bin" "$arg" "$src" "$work" 100000 5 > "evidence/$mode.json" 2> "evidence/$mode.record.txt"
+            sudo perf report -i "$RUNNER_TEMP/$mode.data" --stdio --no-children --sort dso,symbol > "evidence/$mode.self.txt"
+            sudo perf report -i "$RUNNER_TEMP/$mode.data" --stdio --children --sort dso,symbol > "evidence/$mode.children.txt"
+            sudo rm -rf "$work"; mkdir "$work"
+            sudo perf stat -e cycles,instructions,branches,branch-misses,cache-misses -o "evidence/$mode.counters.txt" -- "$bin" "$arg" "$src" "$work" 100000 5 > "evidence/$mode.counter-run.json" 2> "evidence/$mode.counter-run.txt" || echo 'Hardware PMU unsupported or denied on this allocation' >> "evidence/$mode.counters.txt"
+            sudo rm -rf "$work" "$RUNNER_TEMP/$mode.data"
+          done
+          nm -C "$bin" | grep -E 'gigachess::(board|attacks|zobrist)' > evidence/giga-symbols.txt || true
+          objdump -d -C "$bin" | sed -n '/<gigachess::board::Board::play>:/,/^$/p' > evidence/board-play.disassembly.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: current-consumer-profile-${{ matrix.os }}
+          path: evidence/
