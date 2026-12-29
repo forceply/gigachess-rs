@@ -605,6 +605,38 @@ fn corpus(label: &str, real: Option<&str>) {
     row!("replay_polyglot_and_checkers_each_ply",label,plies,
         "giga_full"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.make_move_unchecked(m);bb((b.zobrist(),b.checkers_bb()));}bb(b);}},
         "shakmaty_full"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b.play_unchecked(m);bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal),b.checkers()));}bb(b);}});
+    // New public Shakmaty 0.31 incremental hash API, black-box only.
+    // Keep old native/recompute lanes unchanged and do not fold these supplemental rows into win counts.
+    let mut incremental_fallbacks=0usize;
+    for x in &games {
+        let mut g=Board::startpos(); let mut deferred=g;
+        let mut s=S::default(); let mut hash=s.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal);
+        for (&gm,&sm) in x.0.iter().zip(&x.1) {
+            let next=s.update_zobrist_hash(hash,sm,EnPassantMode::PseudoLegal);
+            s.play_unchecked(sm);
+            hash=next.unwrap_or_else(|| {incremental_fallbacks+=1; s.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal)});
+            g.make_move_unchecked(gm); deferred.make_move_fast(gm);
+            assert_eq!(hash.0,g.zobrist());
+            assert_eq!(hash,s.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));
+            assert_eq!(g.checkers_bb(),s.checkers().0);
+        }
+        deferred.refresh_caches().unwrap();
+        assert_eq!(deferred.to_board96().unwrap(),g.to_board96().unwrap());
+        assert_eq!(g.to_fen(),shakmaty::fen::Fen::from_position(&s,EnPassantMode::Always).to_string());
+    }
+    eprintln!("Incremental hash exact per-ply parity ({label}): {plies} plies, {incremental_fallbacks} fallback recomputations");
+    row!("replay_incremental_hash_each_ply",label,plies,
+        "giga_hashed"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.make_move_hashed(m);bb(b.zobrist());}bb(b);}},
+        "shakmaty_incremental"=>||{for x in &games{let mut b=S::default();let mut h=b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal);for &m in &x.1{let next=b.update_zobrist_hash(h,m,EnPassantMode::PseudoLegal);b.play_unchecked(m);h=next.unwrap_or_else(||b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));bb(h.0);}bb(b);}});
+    row!("replay_incremental_hash_and_checkers_each_ply",label,plies,
+        "giga_full"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.make_move_unchecked(m);bb((b.zobrist(),b.checkers_bb()));}bb(b);}},
+        "shakmaty_incremental"=>||{for x in &games{let mut b=S::default();let mut h=b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal);for &m in &x.1{let next=b.update_zobrist_hash(h,m,EnPassantMode::PseudoLegal);b.play_unchecked(m);h=next.unwrap_or_else(||b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));bb((h.0,b.checkers().0));}bb(b);}});
+    row!("replay_checked_incremental_hash_and_checkers_each_ply",label,plies,
+        "giga_full_checked"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.play(m).unwrap();bb((b.zobrist(),b.checkers_bb()));}bb(b);}},
+        "shakmaty_incremental_checked"=>||{for x in &games{let mut b=S::default();let mut h=b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal);for &m in &x.1{assert!(b.is_legal(m));let next=b.update_zobrist_hash(h,m,EnPassantMode::PseudoLegal);b.play_unchecked(m);h=next.unwrap_or_else(||b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));bb((h.0,b.checkers().0));}bb(b);}});
+    row!("replay_trusted_full_endpoint_only",label,plies,
+        "giga_deferred"=>||{for x in &games{let mut b=Board::startpos();for &m in &x.0{b.make_move_fast(m);}b.refresh_caches().unwrap();bb((b.zobrist(),b.checkers_bb()));bb(b);}},
+        "shakmaty_endpoint"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b.play_unchecked(m);}bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,b.checkers().0));bb(b);}});
     // Native hashless checked lane: identical obligations on both GigaChess
     // revisions. Verify every endpoint after explicit cache refresh outside timing.
     for game in &games {
