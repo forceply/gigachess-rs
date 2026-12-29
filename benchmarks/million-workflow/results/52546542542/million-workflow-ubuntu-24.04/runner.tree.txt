@@ -1,0 +1,10 @@
+forceply-million-runner v0.0.0 (/home/runner/work/gigachess-rs/gigachess-rs/benchmarks/million-workflow/runner)
+├── gigachess v0.6.1
+│   └── arrayvec v0.7.9
+└── shakmaty v0.31.0
+    ├── arrayvec v0.7.9
+    ├── bitflags v2.13.3
+    └── btoi v0.5.0
+        └── num-traits v0.2.19
+            [build-dependencies]
+            └── autocfg v1.5.2

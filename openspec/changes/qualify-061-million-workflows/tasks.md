@@ -1,6 +1,6 @@
 - [x] Pin lawful corpus and exact registry dependencies with checksums.
 - [x] Implement independent preparation and equivalent endpoint/observation lanes.
 - [x] Complete local smoke and strict harness checks.
-- [ ] Run the exact 1M hosted x64/ARM paired matrix and inspect raw complete output digests.
-- [ ] Record all timings, throughput, CPU/RSS, limitations and public reproduction links.
-- [ ] Admit only demonstrated bounded metrics for website use. No release.
+- [x] Run the exact 1M hosted x64/ARM paired matrix and inspect raw complete output digests.
+- [x] Record all timings, throughput, CPU/RSS, limitations and public reproduction links.
+- [x] Admit only demonstrated bounded metrics for website use. No release.
