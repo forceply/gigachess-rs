@@ -45,6 +45,7 @@ jobs:
           path: exact-b
           sparse-checkout: |
             src
+            scripts
             benches
             examples
             tests
