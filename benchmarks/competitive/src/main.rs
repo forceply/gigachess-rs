@@ -643,7 +643,7 @@ fn corpus(label: &str, real: Option<&str>) {
     fn peer_from_packed(b:&S,word:u16)->shakmaty::Move {
         let m=Move::from_word(word);
         let promo=m.promotion().map(|r|match r {gigachess::Role::Knight=>shakmaty::Role::Knight,gigachess::Role::Bishop=>shakmaty::Role::Bishop,gigachess::Role::Rook=>shakmaty::Role::Rook,gigachess::Role::Queen=>shakmaty::Role::Queen,_=>unreachable!()});
-        shakmaty::uci::UciMove::Normal{from:shakmaty::Square::new(m.from().0 as u32),to:shakmaty::Square::new(m.to().0 as u32),promotion:promo}.to_move(b).unwrap()
+        shakmaty::uci::UciMove::Normal{from:shakmaty::Square::new(m.from().index() as u32),to:shakmaty::Square::new(m.to().index() as u32),promotion:promo}.to_move(b).unwrap()
     }
     let start=Board::startpos();let valid=ValidatedReplayStart::new(&start).unwrap();let directory=valid.prepare_directory();
     let words:Vec<Vec<u16>>=games.iter().map(|g|g.0.iter().map(|m|m.word()).collect()).collect();
