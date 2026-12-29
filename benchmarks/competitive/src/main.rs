@@ -586,6 +586,14 @@ fn corpus(label: &str, real: Option<&str>) {
     row!("polyglot_key",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("polyglot_recompute",label,positions,"giga"=>||{for b in &gb{bb(b.zobrist_full());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal));}});
     row!("repetition_key",label,positions,"giga"=>||{for b in &gb{bb(b.repetition_key());}},"shakmaty"=>||{for b in &sb{bb(b.zobrist_hash::<Zobrist64>(EnPassantMode::Legal));}});
+    // Additional demand-specific EP witness, not included in peer win counts.
+    let ep_targets:Vec<_>=gb.iter().filter(|b|b.en_passant().is_some()).collect();
+    let ep_relevant:Vec<_>=ep_targets.iter().copied().filter(|b|b.zobrist()!=gigachess::fen::parse_fen(&b.to_fen().split_whitespace().enumerate().map(|(i,f)|if i==3{"-"}else{f}).collect::<Vec<_>>().join(" ")).unwrap().zobrist()).collect();
+    let legal=ep_targets.iter().filter(|b|b.legal_en_passant().is_some()).count();
+    eprintln!("EP frequency ({label}): {} raw / {} pseudo-relevant / {} legal of {positions} positions",ep_targets.len(),ep_relevant.len(),legal);
+    if !ep_targets.is_empty(){row!("legal_ep_raw_target",label,ep_targets.len() as u64,"giga"=>||{for b in &ep_targets{bb(b.legal_en_passant());}});}
+    if !ep_relevant.is_empty(){row!("legal_ep_relevant_target",label,ep_relevant.len() as u64,"giga"=>||{for b in &ep_relevant{bb(b.legal_en_passant());}});row!("repetition_key_relevant_ep",label,ep_relevant.len() as u64,"giga"=>||{for b in &ep_relevant{bb(b.repetition_key());}});}
+
     row!("corpus_count",label,positions,"giga"=>||{for b in &gb{bb(b.count_legal_moves());}},"shakmaty"=>||{for b in &sb{bb(b.legal_moves().len());}},"cozy"=>||{for b in &cb{bb(cozy_count(b));}},"chess"=>||{for b in &jb{bb(chess::MoveGen::new_legal(b).len());}},"ultra"=>||{for b in &ub{bb(ultra::count_legal_moves(b));}},"ferrum"=>||{for b in &fb{bb(b.generate_moves_count());}});
     row!("corpus_materialize",label,positions,"giga"=>||{for b in &gb{bb(b.legal_moves());}},"shakmaty"=>||{for b in &sb{bb(b.legal_moves());}},"cozy"=>||{for b in &cb{bb(cozy_list(b));}},"chess"=>||{for b in &jb{bb(jordan_list(b));}},"ultra"=>||{for b in &ub{bb(ultra_list(b));}},"ferrum"=>||{for b in &fb{bb(b.generate_moves());}});
     #[cfg(feature = "candidate-api")]
