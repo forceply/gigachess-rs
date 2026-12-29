@@ -230,14 +230,32 @@ jobs:
           cargo +1.97.1 package --locked
           cmp "target/package/gigachess-$VERSION.crate" "$RUNNER_TEMP/verified/gigachess-$VERSION.crate"
       - name: Obtain short-lived crates.io token
+        if: inputs.version != '0.6.1'
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Publish exact version
+        if: inputs.version != '0.6.1'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         shell: bash
         run: |
           set -euo pipefail
+          cargo +1.97.1 publish --locked
+      # The repository moved to forceply; crates.io returned HTTP 400 because
+      # the old trusted-publisher registration is not valid for this owner.
+      # Use the pre-existing owner-configured repository token only for the
+      # explicitly authorized immutable 0.6.1. Do not change future OIDC logic.
+      - name: Publish exact owner-authorized 0.6.1 using repository credential
+        if: inputs.version == '0.6.1'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$VERSION" = 0.6.1
+          test "$SOURCE" = "51922bc493b5fd4e86f9aaffc7c36eb95eba0759"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -n "${CARGO_REGISTRY_TOKEN:-}"
           cargo +1.97.1 publish --locked
       - name: Verify published archive and registry checksum
         shell: bash
