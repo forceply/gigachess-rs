@@ -77,7 +77,7 @@ jobs:
             bin="$RUNNER_TEMP/$arm-build/release/real_driver_compare"
             size "$bin" > evidence/$arm.binary-size.txt
             nm -n -S -C "$bin" | grep -E "opening|stats_for_moves|prepared|record_by_id|score|query::" > evidence/$arm.symbols.txt || true
-            objdump -d -C "$bin" | awk '/^[0-9a-f]+ </ {active=($0 ~ /opening|stats_for_moves|prepared|record_by_id/)} active {print}' | gzip -c > evidence/$arm.opening.asm.gz
+            objdump -d -C "$bin" | awk '/^[0-9a-f]+ </ {active=(tolower($0) ~ /opening|stats_for_moves|prepared|record_by_id/)} active {print}' | gzip -c > evidence/$arm.opening.asm.gz
           done
       - name: Public Lichess 100k immutable corpus and baseline canonical projection
         run: |
@@ -141,7 +141,8 @@ jobs:
               for key in keys:
                   blocks=[]
                   for k in range(1,4):
-                      a={s:[st.median(arms[(k,s,r)]['measurements']['queries'][q][key]) for r in (1,2)] for s in ('base','path','selected')}
+                      value=lambda s,r:arms[(k,s,r)]['measurements']['queries'][q][key]
+                      a={s:[st.median(value(s,r)) if isinstance(value(s,r),list) else value(s,r) for r in (1,2)] for s in ('base','path','selected')}
                       blocks.append({'block':k,'ns':a,'registry_over_identical_path':st.median(a['base'])/st.median(a['path']),'identical_path_over_selected_source':st.median(a['path'])/st.median(a['selected']),'registry_over_selected':st.median(a['base'])/st.median(a['selected']),'controls':{s:v[0]/v[1] for s,v in a.items()}})
                   rows.append({'query':q,'measurement':key,'blocks':blocks,'median_registry_over_path':st.median(x['registry_over_identical_path'] for x in blocks),'median_path_over_selected':st.median(x['identical_path_over_selected_source'] for x in blocks),'median_registry_over_selected':st.median(x['registry_over_selected'] for x in blocks)})
           (root/'resident-linkage.json').write_text(json.dumps({'identity':ident,'rows':rows},indent=2)); print([(r['query'],r['measurement'],r['median_registry_over_path'],r['median_path_over_selected'],r['median_registry_over_selected']) for r in rows])
