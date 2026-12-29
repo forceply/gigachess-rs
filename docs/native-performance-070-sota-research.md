@@ -37,3 +37,71 @@ Independent local Rust1.88 generator verified actual payload sizes, excluding un
 ## Qualification boundaries and remaining residuals
 
 Existing selected-source Mac platform correctness green but first virtual Apple M1 broad timing globally noisy; matched unchanged peers also slower and one stable promotion count 0.9348x [52415480499](https://github.com/forceply/gigachess-rs/actions/runs/52415480499) targeted fresh six ABBA/BAAB blocks. Actual selected driver 100k all four jobs exact reported semantic output parity, x64 PGN resident natural opening e4 0.8788x stable same-engine median (pooled median 34.08→38.68ms, p95 36.22→49.49ms), all-record decode 0.9402x borderline [52415633647](https://github.com/forceply/gigachess-rs/actions/runs/52415633647) targeted repeated fresh x64 (two independent allocations, four blocks). No other broad new source experiment planned until these three hypotheses and actual guards resolve. If candidate optimization is rejected, retain frozen FEN/strict ownership correction source and decide unresolved measurable guard scope with owner. No merge, tag, package release or downstream update.
+
+## Experimental disposition (independently recomputed raw results)
+
+### Portable Magic byte ordinal: REJECT
+
+All three complete correctness and execution runs passed. Table footprint reduction is real but extra dependent table read materially hurts portable/ARM generation; no selection.
+
+- native-magic-ordinal-070-ubuntu-24.04-arm-native SHA `ddfdae253baf8992323fb3fd4181b00c0a08c16a1c0fd21b5cc44bf88b9db03e`; median own ratio 0.9968×; 40/97 nominal gains. Stable material losses: chess960_perft_d3/960_castle=0.9390 (A/A0.998,B/B0.998), chess960_perft_d3/960_start=0.9394 (A/A0.999,B/B0.999), corpus_count/seeded=0.8961 (A/A1.007,B/B1.003), count/endgame=0.9230 (A/A0.999,B/B1.000), count/kiwipete=0.8733 (A/A1.000,B/B1.000), count/middlegame=0.8781 (A/A1.000,B/B1.000), count/promotion=0.8532 (A/A0.999,B/B1.002), count/tactical=0.8848 (A/A1.001,B/B0.999), materialize/middlegame=0.9359 (A/A1.000,B/B1.001), materialize/promotion=0.9174 (A/A1.000,B/B1.000), perft_bulk_d4/endgame=0.9314 (A/A1.000,B/B1.001), perft_bulk_d4/kiwipete=0.8988 (A/A1.000,B/B0.999), perft_bulk_d4/middlegame=0.9053 (A/A1.001,B/B1.001), perft_bulk_d4/promotion=0.9040 (A/A0.999,B/B1.000), perft_bulk_d4/start=0.9326 (A/A1.002,B/B0.999), perft_bulk_d4/tactical=0.9054 (A/A1.000,B/B0.999)
+- native-magic-ordinal-070-ubuntu-latest-native SHA `e32fdfd339e715eb6ae54e2f1457f5b0b1762bf68255e8548c6f9e99e422bd05`; median own ratio 0.9872×; 30/97 nominal gains. Stable material losses: apply_children_full/tactical=0.9307 (A/A0.998,B/B0.993), corpus_count/seeded=0.9184 (A/A1.001,B/B1.013), corpus_materialize/seeded=0.9247 (A/A1.006,B/B0.984), count/endgame=0.8919 (A/A1.004,B/B0.995), count/middlegame=0.8808 (A/A0.996,B/B0.999), count/promotion=0.9071 (A/A0.990,B/B1.011), materialize/kiwipete=0.9374 (A/A0.998,B/B0.981), materialize/promotion=0.9340 (A/A0.975,B/B0.987), perft_bulk_d4/kiwipete=0.9394 (A/A1.014,B/B0.994), perft_bulk_d4/middlegame=0.9141 (A/A1.010,B/B1.006)
+- native-magic-ordinal-070-ubuntu-latest-portable SHA `edabaf22219fac40ef5d73c288e2784c12f69ad530db7acf92ea94e24cba453a`; median own ratio 0.9919×; 26/97 nominal gains. Stable material losses: count/middlegame=0.9208 (A/A1.001,B/B1.006), count/promotion=0.8709 (A/A0.995,B/B0.987), make_unmake_full/tactical=0.9287 (A/A0.999,B/B0.999), perft_bulk_d4/tactical=0.9394 (A/A1.002,B/B0.991), perft_full_d3/endgame=0.9233 (A/A1.003,B/B1.008), perft_full_d3/kiwipete=0.9261 (A/A0.999,B/B1.003), perft_full_d3/middlegame=0.9060 (A/A1.000,B/B0.999), perft_full_d3/promotion=0.9221 (A/A0.997,B/B0.992), perft_full_d3/tactical=0.9399 (A/A0.998,B/B1.000)
+
+### Sparse SAN shared tolerant/strict candidate: REJECT combined; strict-only subset potential
+
+ARM and Intel portable intended SAN gain, negligible or small beneficial pure PgnVault visitor. AMD native stable severe unrelated repetition_key losses and several make/undo/render regressions. No selection of combined source.
+
+- native-sparse-san-070-ubuntu-24.04-arm-native SHA `5fed69d4615315511e11ecfb6619084d67dfc3b836b187aa0ce2905e4846207d`; median own 1.0001×; stable material losses none; real SAN [('corpus_san_parse', 1.0264), ('corpus_san_render', 1.0549)]
+- native-sparse-san-070-ubuntu-latest-native SHA `4f6d5e4009858f38ce27909974fba39f4d7c4006ac7dc120ec00a920019cff61`; median own 1.0006×; stable material losses make_unmake_full/middlegame=0.9369 (A/A1.005,B/B0.984), make_unmake_full/promotion=0.9286 (A/A0.992,B/B0.973), repetition_key/lichess300=0.5497 (A/A0.996,B/B1.000), repetition_key/seeded=0.4560 (A/A0.999,B/B1.018), san_render_native/middlegame=0.9336 (A/A0.995,B/B1.010); real SAN [('corpus_san_parse', 1.0203), ('corpus_san_render', 0.9707)]
+- native-sparse-san-070-ubuntu-latest-portable SHA `2fd7f77c5f5f3834313050fdebf90bffb106f4ec3d46a3b0324cf66b54405e5b`; median own 1.0034×; stable material losses none; real SAN [('corpus_san_parse', 1.0606), ('corpus_san_render', 1.0179)]
+- Same strict visitor pgnvault-native-sparse-san-ubuntu-24.04-arm, SHA `4a71b3f4d00f115daca7b9217af4997ef127a4d70f9b8c429dfac73df0bb19c9`; 100k exact semantic fingerprint,6,717,385 plies, zero errors/diagnostics. Candidate/control latency [('legal', 0.9559), ('replay-compact', 0.974)].
+- Same strict visitor pgnvault-native-sparse-san-ubuntu-latest, SHA `235bd029789466bd4f7db2667ac709221f15eedaba0b53aef346dd3c7dc45d9f`; 100k exact semantic fingerprint,6,717,385 plies, zero errors/diagnostics. Candidate/control latency [('legal', 1.0016), ('replay-compact', 1.0053)].
+
+### Actual application PGO: promising separate optional application-level qualification, NOT source-library improvement
+
+Same frozen source, disjoint public held-out25k games, exact 1,668,537 plies mainline+start digest `74434890c596aad15c9934afdbb6766bedad2bbb31f9a6a481ff253c61a2a7d2`. Both CPU runs green. Meaningful whole-application performance improvement across actual persisted data, query and replay operations; maintain source/portable library neutral. Profile raw Giga symbol block counts are execution-frequency evidence, not timings (hot `Board::play`, `is_pseudo_legal`, `is_legal`). Profiled text size +5.5–5.7%, whole-process RSS generally near unchanged. The following are per-engine same output, paired ratios and complete throughput; not cross-engine ranking.
+
+#### native-current-driver-pgo-070-ubuntu-24.04-arm
+
+SHA `122a9a130b3d3baf132870301806febc671a49dea65ade6ea68cadb0a7bf23c6`.
+
+| mode | stable med speedup | lowest stable (>100μs and controls ±3%) | operation | old ms | PGO ms | PGO games/s | max-RSS median old→PGO MiB |
+|---|---:|---|---|---:|---:|---:|---|
+| balanced | 1.1041 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /measurements/all_records_mainline_decode_ns | 74.45 | 66.76 | 374,480 | 53.97→54.23 |
+| balanced | 1.1041 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /create_and_import_ns | 546.84 | 500.32 | 49,968 | 53.97→54.23 |
+| balanced | 1.1041 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /profile_build_ns | 1015.32 | 947.49 | 26,386 | 53.97→54.23 |
+| balanced | 1.1041 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /canonical_file_export/write_flush_ns | 269.35 | 228.44 | 109,437 | 53.97→54.23 |
+| pgn-disk | 1.2592 | /open_ns 0.996× | /measurements/all_records_mainline_decode_ns | 355.64 | 312.21 | 80,073 | 19.17→19.11 |
+| pgn-disk | 1.2592 | /open_ns 0.996× | /index_build_ns | 264.76 | 258.33 | 96,774 | 19.17→19.11 |
+| pgn-stream | 1.2205 | /measurements/write_to_hash_sink_ns 1.194× | /measurements/combined_stream_ns | 350.93 | 289.60 | 86,324 | 4.84→4.65 |
+| scidvault | 1.3977 | /measurements/queries/all/samples_ns 0.934× | /measurements/all_records_mainline_decode_ns | 138.80 | 96.42 | 259,294 | 275.19→274.78 |
+| scidvault | 1.3977 | /measurements/queries/all/samples_ns 0.934× | /fresh_si4_export_ns | 164.60 | 142.33 | 175,642 | 275.19→274.78 |
+
+#### native-current-driver-pgo-070-ubuntu-latest
+
+SHA `bc413bf3d703b94b9266f3e5879c6b0348c6bdff2659f42ceffaff9c9e81ee15`.
+
+| mode | stable med speedup | lowest stable (>100μs and controls ±3%) | operation | old ms | PGO ms | PGO games/s | max-RSS median old→PGO MiB |
+|---|---:|---|---|---:|---:|---:|---|
+| balanced | 1.0947 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /measurements/all_records_mainline_decode_ns | 61.80 | 56.45 | 442,846 | 55.17→55.55 |
+| balanced | 1.0947 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /create_and_import_ns | 576.73 | 532.17 | 46,978 | 55.17→55.55 |
+| balanced | 1.0947 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /profile_build_ns | 1186.58 | 1099.75 | 22,732 | 55.17→55.55 |
+| balanced | 1.0947 | /measurements/queries/opening_e4_prepared/preparation_ns 1.057× | /canonical_file_export/write_flush_ns | 296.80 | 270.51 | 92,417 | 55.17→55.55 |
+| pgn-disk | 1.2652 | /open_ns 1.044× | /measurements/all_records_mainline_decode_ns | 376.24 | 323.85 | 77,195 | 19.68→20.47 |
+| pgn-disk | 1.2652 | /open_ns 1.044× | /index_build_ns | 275.91 | 260.91 | 95,819 | 19.68→20.47 |
+| pgn-stream | 1.1552 | /measurements/write_to_hash_sink_ns 1.148× | /measurements/combined_stream_ns | 363.79 | 316.53 | 78,981 | 5.89→5.56 |
+| scidvault | 1.2543 | /measurements/queries/opening_root_prepared/samples_ns 0.967× | /measurements/all_records_mainline_decode_ns | 131.05 | 94.00 | 265,964 | 276.11→275.75 |
+| scidvault | 1.2543 | /measurements/queries/opening_root_prepared/samples_ns 0.967× | /fresh_si4_export_ns | 206.68 | 196.24 | 127,396 | 276.11→275.75 |
+
+Whole-application opt-in only: train application target/profile on representative workload; hold out real data, repeat after every binary/source/toolchain change, validate platform/CPU matrix, exact output and foreground latency/p95, memory and code size; never require PGO to build published library. ARM ScidVault low-level all-query .934x and prepared root slight losses remain disclosed; not a universal improvement.
+
+### Frozen selected source residuals
+
+macOS repeated six blocks: median promotion count .9994x, one isolated stable block .8953x, no continued sustained effect; actual real checked replay1.0021x; broad first M1 run timing unstable including unchanged peers. No source change.
+
+Resident PGN repeat two x64 allocations, all outputs identical. Original ordinary opening e4 slowdown not repeated (medians .9831/1.0471x), decode .992/.9822x. **Prepared opening** residual remains in two allocations: root first after preparation .8912/.8947x and prepared e4 first .8809/.8938x; root first stable material loss 3/4 and4/4 blocks. The public pinned prepared count/stat/page hot metadata operations do not invoke Giga board/replay: PgnVault0.3.2 `crates/pgnvault-driver/src/lib.rs:2465–2517`, ChessDB-exec0.5.0 `crates/chessdb-exec/src/query.rs:2598–2695`, ChessDB0.5.0 `src/query.rs:1389–1429`, PgnVault `record_map.rs:95–138`. Hypothesis code layout/registry path identity, or allocation placement after preparation; not waiver. Same published archive registry vs identical path vs selected source at same normalized path/lock diagnostic [52417946437](https://github.com/forceply/gigachess-rs/actions/runs/52417946437) separately measures original combined and count/stat/page component; first workflow YAML setup failure only fixed by independently tested patch script; no source mutation.
+
+### Follow-on profile-directed single-target pseudo-legal slider check
+
+Owner continuation approval. `3f89e175ecb60838d33ecc7f74ccb088664536ce` [52418094268](https://github.com/forceply/gigachess-rs/actions/runs/52418094268). Actual application profile hot `Board::play`, `is_pseudo_legal` and `is_legal` (counts not timings). Existing `is_pseudo_legal_with_code` known slider source/target materializes full Magic attack set simply to test one bit; exact alignment + BETWEEN[from][to] excludes endpoints and checks path. Thus direct known-target query for bishop/rook/queen, no change to own-piece rejection, capture, castling, source/target validity, promotion, checked rollback or full cache guarantees. Exhaust all relevant blocker subsets × all targets, plus mixed arbitrary occupancy queen parity. Independent native performance matrix and same normalized-path actual selected-vs-new candidate PGN/SCID/PlyByte/CBVault consumer [52418216361](https://github.com/forceply/gigachess-rs/actions/runs/52418216361). No speculative state-transition variants, no publish.
