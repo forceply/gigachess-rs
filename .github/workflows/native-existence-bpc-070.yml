@@ -1,7 +1,7 @@
 name: Legal move existence same-path published B candidate control
 on:
   push:
-    branches: [feat/qualify-native-performance-070-legal-existence]
+    branches: [feat/qualify-native-performance-070-king-escape]
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           root=$PWD;mkdir evidence "$RUNNER_TEMP/source" "$RUNNER_TEMP/bins"
-          test "$(git rev-parse HEAD:src)" = 8c5453c5eed02f6f40be1aab2400693bf727548b
+          test "$(git rev-parse HEAD:src)" = 57bf4c0556325a9527933cecbb68f65038fcf212
           test "$(git -C exact-b rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
           git rev-parse HEAD:src > evidence/candidate-source.txt;git -C exact-b rev-parse HEAD:src > evidence/b-source.txt
           { rustc -vV; lscpu; } >evidence/environment.txt

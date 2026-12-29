@@ -1,7 +1,7 @@
 name: Legal move existence actual driver guard
 on:
   push:
-    branches: [feat/qualify-native-performance-070-legal-existence]
+    branches: [feat/qualify-native-performance-070-king-escape]
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           mkdir evidence
           git rev-parse HEAD > evidence/candidate.txt; git -C consumers rev-parse HEAD > evidence/consumer.txt
-          test "$(git rev-parse HEAD:src)" = 8c5453c5eed02f6f40be1aab2400693bf727548b
+          test "$(git rev-parse HEAD:src)" = 57bf4c0556325a9527933cecbb68f65038fcf212
           git rev-parse HEAD:src > evidence/source-tree.txt
           { rustc -vV; lscpu; free -m; } > evidence/environment.txt
           root="$PWD"; manifest=consumers/research/current-driver-bench/Cargo.toml; lock=consumers/research/current-driver-bench/Cargo.lock

@@ -213,8 +213,15 @@ pub fn check_mate_suffix(after: &Board) -> Option<char> {
     if !after.in_check() {
         return None;
     }
-    // Need only existence of a reply, not the full legal move count.
-    Some(if !after.has_legal_moves() {
+    // A legal king step is a positive reply witness. When there is no
+    // such witness, retain the original complete legal-move count.
+    if after.has_legal_king_step() {
+        return Some('+');
+    }
+    // `has_no_legal_moves` via the MoveCounter bulk path (`count +=
+    // popcount`, no `Move` materialisation, close-gap D4 task 5.1) — gated
+    // behind the O(1) `in_check()` cache.
+    Some(if after.count_legal_moves() == 0 {
         '#'
     } else {
         '+'
