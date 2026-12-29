@@ -639,7 +639,7 @@ fn corpus(label: &str, real: Option<&str>) {
         "shakmaty_endpoint"=>||{for x in &games{let mut b=S::default();for &m in &x.1{b.play_unchecked(m);}bb((b.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0,b.checkers().0));bb(b);}});
     // Public optional replay-foundation: retain exact immutable validation cost
     // separately from repeated trusted logical operations, including endpoint refresh.
-    use gigachess::replay::{foundation::ValidatedReplayStart,Flow};
+    use gigachess::{Move,replay::{foundation::ValidatedReplayStart,Flow}};
     fn peer_from_packed(b:&S,word:u16)->shakmaty::Move {
         let m=Move::from_word(word);
         let promo=m.promotion().map(|r|match r {gigachess::Role::Knight=>shakmaty::Role::Knight,gigachess::Role::Bishop=>shakmaty::Role::Bishop,gigachess::Role::Rook=>shakmaty::Role::Rook,gigachess::Role::Queen=>shakmaty::Role::Queen,_=>unreachable!()});
