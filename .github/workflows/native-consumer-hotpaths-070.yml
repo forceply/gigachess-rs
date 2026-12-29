@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -106,7 +106,13 @@ jobs:
             sudo perf report -i "$RUNNER_TEMP/$mode.data" --stdio --no-children --sort dso,symbol > "evidence/$mode.self.txt"
             sudo perf report -i "$RUNNER_TEMP/$mode.data" --stdio --children --sort dso,symbol > "evidence/$mode.children.txt"
             sudo rm -rf "$work"; mkdir "$work"
-            sudo perf stat -e cycles,instructions,branches,branch-misses,cache-misses -o "evidence/$mode.counters.txt" -- "$bin" "$arg" "$src" "$work" 100000 5 > "evidence/$mode.counter-run.json" 2> "evidence/$mode.counter-run.txt" || echo 'Hardware PMU unsupported or denied on this allocation' >> "evidence/$mode.counters.txt"
+            if sudo perf stat -e cycles,instructions,branches,branch-misses,cache-misses -- "$bin" "$arg" "$src" "$work" 100000 5 > "evidence/$mode.counter-run.json" 2> "evidence/$mode.counters.txt"; then
+              echo 'Hardware PMU available' >> "evidence/$mode.counters.txt"
+            else
+              echo 'Hardware PMU unsupported or denied on this allocation; software event only below' >> "evidence/$mode.counters.txt"
+              sudo rm -rf "$work"; mkdir "$work"
+              sudo perf stat -e task-clock,context-switches,cpu-migrations,page-faults -- "$bin" "$arg" "$src" "$work" 100000 5 > "evidence/$mode.counter-run.json" 2> "evidence/$mode.software-counters.txt"
+            fi
             sudo rm -rf "$work" "$RUNNER_TEMP/$mode.data"
           done
           nm -C "$bin" | grep -E 'gigachess::(board|attacks|zobrist)' > evidence/giga-symbols.txt || true
