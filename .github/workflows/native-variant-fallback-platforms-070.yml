@@ -1,0 +1,82 @@
+name: Native 0.7 selected candidate remaining platforms
+on:
+  push:
+    branches: [feat/qualify-native-performance-070-variant-fallback]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, mode: portable, flags: '', features: 'candidate-api'}
+          - {os: ubuntu-24.04-arm, mode: native, flags: '-C target-cpu=native', features: 'candidate-api'}
+          - {os: ubuntu-latest, mode: pext, flags: '-C target-cpu=native', features: 'candidate-api,pext'}
+          - {os: macos-15, mode: native, flags: '-C target-cpu=native', features: 'candidate-api'}
+          - {os: windows-latest, mode: native, flags: '-C target-cpu=native', features: 'candidate-api'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: ${{ matrix.flags }}
+      BENCH_MS: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            scripts
+            examples
+            benches
+            benchmarks/competitive/src
+            benchmarks/competitive/data
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+      - name: Immutable release source and runner fingerprints
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/candidate.txt
+          test "$(git rev-parse HEAD:src)" = 7357c7f952d558143d8911a69c47acf054e277e8
+          git rev-parse HEAD:src > evidence/source-tree.txt
+          rustc -vV > evidence/environment.txt
+          uname -a >> evidence/environment.txt
+          (lscpu || sysctl -a | grep -E 'hw.(model|machine|ncpu|memsize)|machdep.cpu') >> evidence/environment.txt 2>/dev/null || true
+          echo 'mode=${{ matrix.mode }} flags=${{ matrix.flags }} features=${{ matrix.features }}' >> evidence/environment.txt
+          python -c 'import hashlib,pathlib; p=pathlib.Path("benchmarks/competitive/data/lichess-2013-01-first300.uci"); assert hashlib.sha256(p.read_bytes()).hexdigest()=="8c286bb3ce9432389232d2ac8669e69a5a189b42f23a453f4194fd98b4548e40"'
+          curl -fL https://static.crates.io/crates/gigachess/gigachess-0.6.0.crate -o evidence/baseline.crate
+          python -c 'import hashlib,pathlib,tarfile; p=pathlib.Path("evidence/baseline.crate"); assert hashlib.sha256(p.read_bytes()).hexdigest()=="3b09ff077ebd66cddb3a28e73fc522fce514b41f7322c371d50dd74d60deca77"; tarfile.open(p).extractall("published", filter="data")'
+          diff -rq src published/gigachess-0.6.0/src > evidence/source-diff.txt || true
+          rm evidence/baseline.crate
+      - name: Build same harness against candidate and published baseline
+        run: |
+          cp -r benchmarks/competitive published/gigachess-0.6.0/competitive
+          sed -i.bak 's@path = "../.."@path = ".."@' published/gigachess-0.6.0/competitive/Cargo.toml
+          rm published/gigachess-0.6.0/competitive/Cargo.toml.bak
+          cargo build --locked --release --bin gigachess-competitive-bench --manifest-path benchmarks/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/candidate
+          cargo build --locked --release --bin gigachess-competitive-bench --manifest-path published/gigachess-0.6.0/competitive/Cargo.toml --features '${{ matrix.features }}' --target-dir target/baseline
+      - name: Exact combined correctness and mirrored boundaries
+        run: cargo test --locked --release --all-features
+      - name: Full paired peer matrix and independent baseline A/A2 calibration
+        run: |
+          ext=""; if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          for pair in baseline:1 candidate:1 candidate:2 baseline:2; do
+            side=${pair%:*}; round=${pair#*:}; exe="target/$side/release/gigachess-competitive-bench$ext"
+            "$exe" > "evidence/$side-$round.tsv" 2> "evidence/$side-$round.validation.txt" || { cat "evidence/$side-$round.validation.txt"; exit 1; }
+            "$exe" --snapshot-batch > "evidence/$side-$round.snapshot.tsv"
+            for lib in giga shakmaty cozy chess ultra ferrum; do
+              for _ in {1..10}; do "$exe" "--cold-$lib"; done > "evidence/$side-$round.cold-$lib.txt"
+            done
+            "$exe" --sizes > "evidence/$side-$round.sizes.txt"
+          done
+          python scripts/native-performance-070-summary.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-variant-fallback-070-${{ matrix.os }}-${{ matrix.mode }}
+          path: evidence/
