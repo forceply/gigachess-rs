@@ -651,7 +651,7 @@ fn corpus(label: &str, real: Option<&str>) {
     for ((w,cert),game) in words.iter().zip(&certified).zip(&games) {
         let mut s=S::default();let mut expected=Board::startpos();
         for (&word,&sm) in w.iter().zip(&game.1) {assert_eq!(peer_from_packed(&s,word),sm);s.play_unchecked(sm);expected.play(Move::from_word(word)).unwrap();}
-        let mut n=0;let mut g=cert.replay_positions_prepared_directory(&directory,|_,ply|{assert_eq!(ply,n);n+=1;Flow::Continue}).unwrap();
+        let mut n=0;let mut observed=start;let mut g=cert.replay_positions_prepared_directory(&directory,|b,ply|{assert_eq!(ply,n);n+=1;if ply>0{observed.play(Move::from_word(w[ply-1])).unwrap();}let mut copy=*b;copy.refresh_caches().unwrap();assert_eq!(copy.to_board96().unwrap(),observed.to_board96().unwrap());Flow::Continue}).unwrap();
         assert_eq!(n,w.len()+1);g.refresh_caches().unwrap();assert_eq!(g.to_board96().unwrap(),expected.to_board96().unwrap());
         let mut g=cert.replay_positions_independent(|_,_|Flow::Continue);g.refresh_caches().unwrap();assert_eq!(g.to_board96().unwrap(),expected.to_board96().unwrap());
         let mut n=0;let mut s0=S::default();let g=cert.replay_full(|b,ply|{assert_eq!(ply,n);if ply>0{s0.play_unchecked(game.1[ply-1]);}assert_eq!(b.zobrist(),s0.zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal).0);assert_eq!(b.checkers_bb(),s0.checkers().0);n+=1;Flow::Continue});

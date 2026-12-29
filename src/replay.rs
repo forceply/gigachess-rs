@@ -454,15 +454,9 @@ pub mod foundation {
         )->Option<Board>
         where F:FnMut(&Board,usize)->Flow {
             if !core::ptr::eq(self.start,prepared.start) {return None;}
-            let mut board=*self.start;
+            let board=*self.start;
             if callback(&board,0)==Flow::Break{return Some(board);}
-            let mut directory=prepared.directory;
-            for (i,&word) in self.words.iter().enumerate(){
-                let mv=Move::from_word(word);
-                board.independent_directory_forward::<false>(mv,&mut directory);
-                if callback(&board,i+1)==Flow::Break{break;}
-            }
-            Some(board)
+            Some(self.positions_directory_pairs(board, prepared.directory, callback))
         }
         
         #[inline(always)]
@@ -481,14 +475,36 @@ pub mod foundation {
         #[inline(always)]
         pub fn replay_positions_directory<F>(&self,mut callback:F)->Board
         where F:FnMut(&Board,usize)->Flow{
-            let mut board=*self.start;
+            let board=*self.start;
             if callback(&board,0)==Flow::Break{return board;}
-            let mut directory=board.independent_role_directory();
-            for (i,&word) in self.words.iter().enumerate(){
-                let mv=Move::from_word(word);
-                board.independent_directory_forward::<false>(mv,&mut directory);
-                if callback(&board,i+1)==Flow::Break{break;}
+            self.positions_directory_pairs(board, board.independent_role_directory(), callback)
+        }
+
+        // Split the alternating stream into pairs, resolving side once per
+        // game. Every admitted word, including NULL and castle, flips turn.
+        // Preserve callback order and return the exact prefix on cancellation.
+        #[inline(always)]
+        fn positions_directory_pairs<F>(&self, mut board:Board, mut directory:[crate::Role;64], mut callback:F)->Board
+        where F:FnMut(&Board,usize)->Flow {
+            macro_rules! pairs {
+                ($first:literal,$second:literal) => {{
+                    let mut chunks=self.words.chunks_exact(2);
+                    let mut ply=0;
+                    for pair in &mut chunks {
+                        board.independent_directory_forward_side::<false,$first>(Move::from_word(pair[0]),&mut directory);
+                        ply+=1;
+                        if callback(&board,ply)==Flow::Break {return board;}
+                        board.independent_directory_forward_side::<false,$second>(Move::from_word(pair[1]),&mut directory);
+                        ply+=1;
+                        if callback(&board,ply)==Flow::Break {return board;}
+                    }
+                    if let Some(&word)=chunks.remainder().first() {
+                        board.independent_directory_forward_side::<false,$first>(Move::from_word(word),&mut directory);
+                        let _=callback(&board,ply+1);
+                    }
+                }};
             }
+            if board.turn()==crate::Color::White {pairs!(0,1)}else{pairs!(1,0)}
             board
         }
 

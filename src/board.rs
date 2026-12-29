@@ -3418,8 +3418,19 @@ impl Board {
     pub(crate) fn independent_directory_forward<const EVENT:bool>(
         &mut self, mv:Move, directory:&mut [Role;64],
     ) -> Option<crate::move_event::MoveEvent> {
+        self.independent_directory_forward_side::<EVENT, 2>(mv, directory)
+    }
+
+    // The certified paired loop knows the side before the transition. The
+    // ordinary dynamic entrypoint keeps its original semantics (SIDE=2).
+    #[cfg(feature = "replay-foundation")]
+    #[inline(always)]
+    pub(crate) fn independent_directory_forward_side<const EVENT:bool,const SIDE:u8>(
+        &mut self, mv:Move, directory:&mut [Role;64],
+    ) -> Option<crate::move_event::MoveEvent> {
         use crate::move_event::{MoveEvent,MoveAction,CapturedPiece};
-        let side=self.turn();
+        let side=if SIDE==0 {Color::White}else if SIDE==1 {Color::Black}else{self.turn()};
+        debug_assert_eq!(side,self.turn());
         let from=mv.from();
         let to=mv.to();
         let role=directory[from.index()];
