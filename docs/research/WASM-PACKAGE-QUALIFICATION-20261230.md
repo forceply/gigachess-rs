@@ -1,6 +1,6 @@
 # GigaChess WASM qualification checkpoint, 2026-12-30
 
-Status: exact final source qualification 9/9 SUCCESS; canonical archive all six platforms verified, owner authorized release. No package published, no tag, no website or pure JS package changes.
+Status: exact final source qualification 9/9 SUCCESS; canonical archive all six platforms verified, owner-authorized npm 0.1.0 published and byte-verified; registry remeasurement active. No package published, no tag, no website or pure JS package changes.
 
 ## Foundation
 
@@ -113,3 +113,10 @@ Owner explicitly authorized publishing WASM 0.1.0 and independently rebenchmarki
 ### Staged npm registry release, awaiting maintainer approval
 
 Manual publish run 52857466028, job 163630292542: exact archive verification and `npm publish` both succeeded (CLI reported `+ gigachess-wasm@0.1.0` at 22:57:30Z), but the independent public archive verification failed because registry version 0.1.0 returns 404. Public packument indicates `0.0.0-stage`, a temporary placeholder awaiting staged release. Per [npm staged publishing](https://docs.npmjs.com/staged-publishing/), the maintainer must approve with 2FA; the temporary placeholder is not the operational package. Do not repeat `npm publish`, reject the stage or bypass proof of presence. A separate manual read-only stage inspection and post-approval public-registry rebenchmark workflow preserves the exact source/hash gates without a repeated publish step.
+
+
+### Public registry admission completed
+
+Public packument now includes 0.1.0, latest=0.1.0, maintainer itshak. Independent unauthenticated download [registry tarball](https://registry.npmjs.org/gigachess-wasm/-/gigachess-wasm-0.1.0.tgz) verified SHA256 `b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6` and byte-for-byte cmp of the canonical qualification archive. Registry integrity `sha512-cGZbFj1+Bw7TM5hnbm6xGRQuPLsLYg488/jpiNKvQ8n/YfgVudUOtvDLaxiDkiKdNvYP94QXznEEGY5DKmfILw==` independently recomputed; archive 193,940 B, unpackedSize 1,390,164 B, 29 files. No second publish occurred. Queued read-only stage inspection 52857842184 cancelled since no staged approval was still pending. [npm 0.1.0](https://www.npmjs.com/package/gigachess-wasm/v/0.1.0) and [GitHub WASM-specific release](https://github.com/forceply/gigachess-rs/releases/tag/wasm-v0.1.0) available. The GitHub release does not supersede latest native Rust v0.6.1.
+
+Independent public-registry-only rebenchmark [52857971684](https://github.com/forceply/gigachess-rs/actions/runs/52857971684) now active, no credentials or publish step. It downloads exact public registry archive afresh on x64/ARM, verifies hash and integrity, repeats checked parity, strict types, warm/cold, million-corpus endpoint/memory and browser/mobile measures. Do not finalize benchmark claims until its actual results.

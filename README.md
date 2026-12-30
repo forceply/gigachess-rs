@@ -45,6 +45,29 @@ This targeted gain is not a general database speed claim; the complete
 remain available, including all final and historical timing exceptions. See the
 [released archive and notes](https://github.com/forceply/gigachess-rs/releases/tag/v0.6.1).
 
+## Optional WebAssembly binding
+
+[GigaChess WASM 0.1.0](https://www.npmjs.com/package/gigachess-wasm/v/0.1.0) exposes the exact native GigaChess Rust 0.6.1 engine to JavaScript/TypeScript, with checked Standard and Chess960 rules, Board96/Move2 interchange and bounded batch replay. It is a separate optional package; the [pure TypeScript GigaChess](https://github.com/forceply/gigachess) remains the lightweight zero-WASM-loading choice.
+
+```sh
+npm install gigachess-wasm@0.1.0
+```
+
+```ts
+import { initialize, Board } from "gigachess-wasm";
+
+await initialize();
+const board = new Board();
+try {
+  board.playSan("e4");
+  console.log(board.toFen());
+} finally {
+  board.free();
+}
+```
+
+Explicit initialization, Node 22.13+, ESM/CommonJS, browser and TypeScript support. Caller-owned moves and Board96 results; no runtime JavaScript dependencies. Use a worker for long-running synchronous batches and perft. The [binding API and limitations](https://github.com/forceply/gigachess-rs/tree/wasm-v0.1.0/bindings/wasm) and [WASM-specific release](https://github.com/forceply/gigachess-rs/releases/tag/wasm-v0.1.0) are separate from the native crate. The exact archive passed a six-platform consumer matrix and Chromium/Firefox/WebKit installed browser tests. Public-registry benchmark remeasurement is tracked [here](https://github.com/forceply/gigachess-rs/blob/main/docs/research/WASM-PACKAGE-QUALIFICATION-20261230.md); comparative claims will use exact published archive results.
+
 ## Features
 
 - **Bitboards** — native `u64` piece sets with const-computed knight/king/pawn
