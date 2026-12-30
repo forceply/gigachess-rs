@@ -1,0 +1,37 @@
+[
+  {
+    "name": "gigachess-wasm",
+    "version": "0.1.0",
+    "license": "MIT",
+    "integrity": "sha512-cGZbFj1+Bw7TM5hnbm6xGRQuPLsLYg488/jpiNKvQ8n/YfgVudUOtvDLaxiDkiKdNvYP94QXznEEGY5DKmfILw==",
+    "resolved": "file:../gigawasm-registry-rebenchmark.KUff3xXa/gigachess-wasm-0.1.0.tgz"
+  },
+  {
+    "name": "gigachess",
+    "version": "0.10.1",
+    "license": "MIT",
+    "integrity": "sha512-qvaCl92qrBzaUO8Pwa6vXGLZYhCG/GW2rnpt1+ZP6JlQIS51jTzWrCZ09tJmbn3lQnsB67xvrLCdkQsTPG3FYw==",
+    "resolved": "https://registry.npmjs.org/gigachess/-/gigachess-0.10.1.tgz"
+  },
+  {
+    "name": "ultrachess",
+    "version": "1.4.0",
+    "license": "MIT",
+    "integrity": "sha512-GAsuWLKGcqr0q7+uelhX3jMf1oUOww7YdzuLC6dHzacknMi91Dkpl8w7O+Q9a/1rDxX4SgrtymPYBAxsr2dX+w==",
+    "resolved": "https://registry.npmjs.org/ultrachess/-/ultrachess-1.4.0.tgz"
+  },
+  {
+    "name": "ffish",
+    "version": "0.7.10",
+    "license": "GPL-3.0",
+    "integrity": "sha512-o1FaxecGP4KWfSQbN6HYBYo0KeTpdJgCILFiaeoE1da3nGhBz80S1lA3z1ul+kG0lPjNQYP6gOdZcaNVP7LHlw==",
+    "resolved": "https://registry.npmjs.org/ffish/-/ffish-0.7.10.tgz"
+  },
+  {
+    "name": "@d0paminedriven/chessdown-wasm",
+    "version": "0.2.0",
+    "license": "MIT",
+    "integrity": "sha512-g7rFuwgRM7oXWKt0TJ+kd18Jk7+xs2sJc/wTkkFEo+3FTE+PP9Baor2+Z+sr4LUNS4tZ3DlmhMdFEScbZKmECQ==",
+    "resolved": "https://registry.npmjs.org/@d0paminedriven/chessdown-wasm/-/chessdown-wasm-0.2.0.tgz"
+  }
+]

@@ -1,0 +1,6 @@
+import {createRequire} from 'node:module';const begin=performance.now();const name=process.argv[2];let count,afterImport,ready;
+if(name==='wasm'){const m=await import('gigachess-wasm');afterImport=performance.now();await m.initialize();const b=new m.Board();count=b.countLegalMoves();ready=performance.now();b.free();}
+else if(name==='ultra'){const m=await import('ultrachess');afterImport=performance.now();const b=await m.Chess.create();count=b.legalMoveCount();ready=performance.now();b.dispose();}
+else if(name==='ffish'){const saved=globalThis.fetch;globalThis.fetch=undefined;const f=createRequire(import.meta.url)('ffish');afterImport=performance.now();await new Promise((resolve,reject)=>{if(f.Board)resolve();else{f.onRuntimeInitialized=resolve;setTimeout(()=>reject(Error('timeout')),10000).unref()}});globalThis.fetch=saved;const b=new f.Board('chess');count=b.numberLegalMoves();ready=performance.now();b.delete();}
+else if(name==='chessdown'){const m=await import('@d0paminedriven/chessdown-wasm');afterImport=performance.now();const b=m.ChessDown.start(518);count=b.snapshot().live.legalMoves.length;ready=performance.now();}
+if(count!==20)throw Error('wrong count '+count);console.log(JSON.stringify({name,importMs:afterImport-begin,firstUsableMs:ready-begin,count}));
