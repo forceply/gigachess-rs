@@ -1,0 +1,163 @@
+name: Publish exact GigaChess WASM 0.1.0 and remeasure
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the exact owner-approved archive (false = verify only)
+        required: true
+        type: boolean
+        default: false
+      confirmation:
+        description: For publication enter publish gigachess-wasm 0.1.0
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: gigachess-wasm-0.1.0-publish
+  cancel-in-progress: false
+env:
+  ARCHIVE_SHA256: b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6
+  QUALIFIED_SOURCE: 8d5e53bddfc74bc61619a305d7f6c915d15ae197
+  QUALIFICATION_RUN: '52855075731'
+  QUALIFICATION_ARTIFACT: '18283029210'
+jobs:
+  publish-exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - name: Verify immutable release scope and exact successful qualification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = itshak
+          test "$GITHUB_TRIGGERING_ACTOR" = itshak
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$QUALIFIED_SOURCE" HEAD
+          git diff --exit-code "$QUALIFIED_SOURCE" HEAD -- bindings/wasm src build.rs Cargo.toml Cargo.lock tests
+          if [[ "$PUBLISH" == true ]]; then
+            test "$CONFIRMATION" = 'publish gigachess-wasm 0.1.0'
+            test "$(git rev-parse 'refs/tags/wasm-v0.1.0^{commit}')" = "$QUALIFIED_SOURCE"
+          fi
+          jq -e '.private==true and .name=="gigachess-wasm" and .version=="0.1.0"' bindings/wasm/package.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN" | jq -e --arg sha "$QUALIFIED_SOURCE" '.head_sha==$sha and .status=="completed" and .conclusion=="success" and .path==".github/workflows/wasm-package-qualification.yml"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/jobs?per_page=100" | jq -e '.total_count==9 and all(.jobs[]; .status=="completed" and .conclusion=="success")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QUALIFICATION_ARTIFACT" | jq -e --argjson run "$QUALIFICATION_RUN" '.name=="wasm-candidate-ubuntu-24.04" and .expired==false and .workflow_run.id==$run'
+          mkdir "$RUNNER_TEMP/approved"
+          gh run download "$QUALIFICATION_RUN" --repo "$GITHUB_REPOSITORY" --name wasm-candidate-ubuntu-24.04 --dir "$RUNNER_TEMP/approved"
+          cd "$RUNNER_TEMP/approved"
+          test "$(stat -c%s gigachess-wasm-0.1.0.tgz)" = 193940
+          echo "$ARCHIVE_SHA256  gigachess-wasm-0.1.0.tgz" | sha256sum -c -
+          grep -q "^$ARCHIVE_SHA256  " rebuild-SHA256.txt
+          tar -xOf gigachess-wasm-0.1.0.tgz package/package.json | jq -e '.name=="gigachess-wasm" and .version=="0.1.0" and (.private!=true) and .publishConfig.access=="public"'
+          tar -xOf gigachess-wasm-0.1.0.tgz package/dist/gigachess_wasm_bindings_bg.wasm | sha256sum | grep -q '^92e9c16b904b569b5bb2f1a7ccb48e618b8b5f631e9b9f6fdef92d221fd93ea6 '
+          curl -sS -o "$RUNNER_TEMP/preflight-registry.json" -w '%{http_code}' https://registry.npmjs.org/gigachess-wasm/0.1.0 | grep -qx 404
+      - name: Publish only owner-approved exact archive; never rebuild
+        if: inputs.publish
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$NODE_AUTH_TOKEN"
+          cd "$RUNNER_TEMP/approved"
+          echo "$ARCHIVE_SHA256  gigachess-wasm-0.1.0.tgz" | sha256sum -c -
+          npm publish ./gigachess-wasm-0.1.0.tgz --access public --ignore-scripts
+      - name: Confirm public registry archive is byte-for-byte identical
+        if: inputs.publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/approved"
+          for i in {1..12}; do
+            if curl -fsSL https://registry.npmjs.org/gigachess-wasm/0.1.0 -o registry.json &&
+               curl -fsSL https://registry.npmjs.org/gigachess-wasm/-/gigachess-wasm-0.1.0.tgz -o registry.tgz; then break; fi
+            sleep 5
+          done
+          echo "$ARCHIVE_SHA256  registry.tgz" | sha256sum -c -
+          cmp registry.tgz gigachess-wasm-0.1.0.tgz
+          node -e 'const fs=require("node:fs"),crypto=require("node:crypto"),m=JSON.parse(fs.readFileSync("registry.json")),b=fs.readFileSync("registry.tgz");if(m.name!=="gigachess-wasm"||m.version!=="0.1.0"||m.dist.integrity!=="sha512-"+crypto.createHash("sha512").update(b).digest("base64"))process.exit(1);console.log(m.name,m.version,m.dist.integrity)'
+      - name: Retain public registry receipt
+        if: inputs.publish
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exact-npm-publication-receipt
+          path: |
+            ${{ runner.temp }}/approved/registry.json
+            ${{ runner.temp }}/approved/registry.tgz
+  registry-rebenchmark:
+    needs: publish-exact
+    if: inputs.publish
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8d5e53bddfc74bc61619a305d7f6c915d15ae197
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            bindings/wasm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Independently download public npm release; verify hash and integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/canonical-x64"
+          cd "$RUNNER_TEMP/canonical-x64"
+          curl -fsSL --retry 3 https://registry.npmjs.org/gigachess-wasm/0.1.0 -o registry.json
+          curl -fsSL --retry 3 https://registry.npmjs.org/gigachess-wasm/-/gigachess-wasm-0.1.0.tgz -o gigachess-wasm-0.1.0.tgz
+          echo "$ARCHIVE_SHA256  gigachess-wasm-0.1.0.tgz" | tee SHA256SUMS | sha256sum -c -
+          node -e 'const fs=require("node:fs"),crypto=require("node:crypto"),m=JSON.parse(fs.readFileSync("registry.json")),b=fs.readFileSync("gigachess-wasm-0.1.0.tgz");if(m.name!=="gigachess-wasm"||m.version!=="0.1.0"||m.dist.integrity!=="sha512-"+crypto.createHash("sha512").update(b).digest("base64"))process.exit(1);console.log(m.name,m.version,m.dist.integrity)'
+      - name: Fresh exact registry archive installed consumer, parity, types, paired benchmarks
+        run: node bindings/wasm/scripts/verify-canonical.mjs
+      - name: Bounded one-million repeated corpus, both engines and 2k WASM batches
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/canonical-consumer"
+          export GIGACHESS_FIXTURES="$GITHUB_WORKSPACE/tests/data"
+          node prepare-scale.mjs | tee "$RUNNER_TEMP/canonical-receipts/scale-reference.json"
+          node --expose-gc scale-package.mjs wasm 10000 | tee "$RUNNER_TEMP/canonical-receipts/scale-wasm.json"
+          node --expose-gc scale-package.mjs js 10000 | tee "$RUNNER_TEMP/canonical-receipts/scale-js.json"
+          node --expose-gc scale-package.mjs wasm 2000 | tee "$RUNNER_TEMP/canonical-receipts/scale-wasm-2k.json"
+      - name: Published-package browser smoke and cold/cache/mobile comparison
+        if: matrix.runner == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/canonical-consumer"
+          npm install --ignore-scripts --no-audit --no-fund vite@7.3.1 playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium firefox webkit
+          node browser-consumer.mjs | tee "$RUNNER_TEMP/canonical-receipts/browser.jsonl"
+          node bench-browser.mjs | tee "$RUNNER_TEMP/canonical-receipts/browser-bench.jsonl"
+      - name: Retain independent public registry benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wasm-registry-0.1.0-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/canonical-receipts
+            ${{ runner.temp }}/canonical-x64/registry.json
+            ${{ runner.temp }}/canonical-x64/SHA256SUMS
+

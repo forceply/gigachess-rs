@@ -1,6 +1,6 @@
 # GigaChess WASM qualification checkpoint, 2026-12-30
 
-Status: exact final source qualification green; canonical archive 5/6 platforms verified, macOS ARM runner pending, independent release decision pending. No package published, no tag, no website or pure JS package changes.
+Status: exact final source qualification 9/9 SUCCESS; canonical archive all six platforms verified, owner authorized release. No package published, no tag, no website or pure JS package changes.
 
 ## Foundation
 
@@ -102,3 +102,9 @@ While hosted macOS ARM64 job 163623583466 remained queued without a runner, an a
 ```
 
 ESM/CJS admission is included in the unchanged test. This is actual physical macOS ARM64 installed-package correctness PASS, not hosted CI, benchmark, browser or old macOS-minimum coverage. Only 6,132 KiB temporary allocation; no builds, global installs, settings or permissions changes. The hosted platform job remains pending independently. Runtime/package source remains frozen and publication not performed.
+
+### Final hosted platform and owner release decision
+
+The exact qualification run 52855075731 completed SUCCESS 9/9. macOS ARM64 job 163623583466, artifact 18284322776, downloaded `archive.json` confirms canonical archive SHA b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6, darwin/arm64 Node v24.24.0. Full identical parity plus version guard passed. Thus all six platform consumers are qualified; the independent physical Mac check is supplementary.
+
+Owner explicitly authorized publishing WASM 0.1.0 and independently rebenchmarking its public npm archive. The one-version release workflow verifies that all nine exact qualification jobs succeeded, the immutable artifact remains available and byte-identical, the source workspace stays private, and the distinct `wasm-v0.1.0` tag points to the exact qualified source. No native Cargo release or rebuild substitution. The workflow is manual-only, owner actor itshak, exact confirmation, existing organization NPM_TOKEN at the isolated publish step. Registry publication and subsequent benchmarking remain unverified until actual workflow receipts.
