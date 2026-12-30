@@ -29,6 +29,9 @@ jobs:
           sparse-checkout: |
             src
             tests
+            benches
+            examples
+            scripts
             bindings/wasm
             licenses
             openspec
