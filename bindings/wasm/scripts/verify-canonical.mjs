@@ -26,7 +26,7 @@ function execute(command,args,{capture=false}={}){
  return result.stdout??"";
 }
 execute("npm",["init","-y"]);
-execute("npm",["install","--ignore-scripts","--no-audit","--no-fund",archive,"gigachess@0.10.1","ultrachess@1.4.0","typescript@5.9.3"]);
+execute("npm",["install","--ignore-scripts","--no-audit","--no-fund",archive,"gigachess@0.10.1","ultrachess@1.4.0","typescript@5.9.3","@types/node@24.10.1"]);
 const metadata=JSON.parse(readFileSync(join(consumer,"node_modules","gigachess-wasm","package.json"),"utf8"));
 assert.equal(metadata.name,"gigachess-wasm");assert.equal(metadata.version,"0.1.0");
 assert.notEqual(metadata.private,true,"canonical staged archive must be release-admissible without metadata rebuild");
@@ -38,7 +38,10 @@ function capture(name,args){
  process.stdout.write(text);writeFileSync(join(out,name),text);return text;
 }
 capture("parity.json",["test-package.mjs"]);
-execute(process.execPath,[join(consumer,"node_modules","typescript","bin","tsc"),"--strict","--module","NodeNext","--target","ES2022","--lib","ES2022,DOM,ESNext.Disposable","--noEmit","types-consumer.mts"]);
+const tsc=join(consumer,"node_modules","typescript","bin","tsc");
+execute(process.execPath,[tsc,"--strict","--module","NodeNext","--target","ES2022","--lib","ES2022,ESNext.Disposable","--types","node","--noEmit","types-consumer.mts"]);
+execute(process.execPath,[tsc,"--strict","--module","NodeNext","--target","ES2022","--lib","ES2022,DOM,ESNext.Disposable","--noEmit","types-node-dom.mts"]);
+execute(process.execPath,[tsc,"--strict","--module","ESNext","--moduleResolution","Bundler","--customConditions","browser","--target","ES2022","--lib","ES2022,DOM,ESNext.Disposable","--noEmit","types-browser.mts"]);
 capture("warm.jsonl",["bench-package.mjs"]);
 let cold="";
 for(let i=0;i<5;i++)for(const engine of ["wasm","js","ultra"])cold+=execute(process.execPath,["cold-package.mjs",engine],{capture:true});

@@ -17,7 +17,7 @@
       "default":"./browser.mjs"
     }
   },
-  "files": ["index.d.ts","node.d.ts","api.mjs","browser.mjs","node.mjs","dist","LICENSE","THIRD_PARTY_NOTICES.md","licenses","README.md"],
+  "files": ["index.d.ts","node.d.ts","core.d.ts","api.mjs","browser.mjs","node.mjs","dist","LICENSE","THIRD_PARTY_NOTICES.md","licenses","README.md"],
   "keywords": ["chess","chess960","wasm","webassembly","bitboard","movegen","board96","moves2"],
   "scripts": {"build":"node scripts/build-package.mjs"}
 }

@@ -30,7 +30,7 @@ rmSync(pkg, {recursive: true, force: true});
 mkdirSync(join(pkg,"dist"), {recursive: true});
 exec(cli, ["--target", "web", "--out-dir", join(pkg,"dist"),
   join(target,"wasm32-unknown-unknown","release","gigachess_wasm_bindings.wasm")]);
-for (const name of ["api.mjs","browser.mjs","node.mjs","index.d.ts","node.d.ts"]) cpSync(join(root,"js",name),join(pkg,name));
+for (const name of ["api.mjs","browser.mjs","node.mjs","index.d.ts","node.d.ts","core.d.ts"]) cpSync(join(root,"js",name),join(pkg,name));
 cpSync(join(repo,"LICENSE"), join(pkg,"LICENSE"));
 cpSync(join(root,"licenses"),join(pkg,"licenses"),{recursive:true});
 for (const name of ["README.md","THIRD_PARTY_NOTICES.md"]) cpSync(join(root,name),join(pkg,name));
