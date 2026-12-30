@@ -1,0 +1,130 @@
+name: Read-only WASM 0.1.0 stage inspection or public registry rebenchmark
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Read-only operation; never publishes or approves
+        required: true
+        type: choice
+        options: [inspect-staged, registry-rebenchmark]
+permissions:
+  contents: read
+env:
+  ARCHIVE_SHA256: b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6
+jobs:
+  inspect-staged:
+    if: inputs.operation == 'inspect-staged'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - name: Inspect the single exact staged candidate only; no approval or mutation
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = itshak
+          test "$GITHUB_TRIGGERING_ACTOR" = itshak
+          test "$GITHUB_REF" = refs/heads/main
+          test -n "$NODE_AUTH_TOKEN"
+          npm --version
+          mkdir "$RUNNER_TEMP/stage-inspection"
+          cd "$RUNNER_TEMP/stage-inspection"
+          npm stage list gigachess-wasm --json > stage-list.json
+          python3 - <<'PYTHON'
+          import json,re
+          data=json.load(open('stage-list.json'))
+          found=set()
+          def visit(v):
+              if isinstance(v,list):
+                  for x in v: visit(x)
+              elif isinstance(v,dict):
+                  version=v.get('version') or v.get('packageVersion') or (v.get('manifest') or {}).get('version')
+                  if version=='0.1.0':
+                      for key in ('stageId','stage_id','id','_id'):
+                          candidate=v.get(key)
+                          if isinstance(candidate,str) and re.fullmatch(r'[a-zA-Z0-9_-]{8,160}',candidate):
+                              found.add(candidate); break
+                  for x in v.values(): visit(x)
+          visit(data)
+          if len(found)!=1:
+              print('Could not uniquely resolve staged version; JSON shape:',type(data).__name__)
+              def shape(v):
+                  if isinstance(v,list):return [shape(v[0])] if v else []
+                  if isinstance(v,dict):return {k:shape(x) for k,x in v.items()}
+                  return type(v).__name__
+              print(json.dumps(shape(data)))
+              raise SystemExit(1)
+          open('stage-id.txt','w').write(found.pop()+'\n')
+          PYTHON
+          stage_id=$(cat stage-id.txt)
+          npm stage view "$stage_id" --json > stage-view.json
+          npm stage download "$stage_id"
+          mapfile -t archives < <(find . -maxdepth 1 -type f -name '*.tgz')
+          test "${#archives[@]}" = 1
+          test "$(sha256sum "${archives[0]}" | cut -d' ' -f1)" = "$ARCHIVE_SHA256"
+          tar -xOf "${archives[0]}" package/package.json | jq -e '.name=="gigachess-wasm" and .version=="0.1.0"'
+          printf 'STAGE_ID=%s\nSTAGED_ARCHIVE_SHA256=%s\n' "$stage_id" "$ARCHIVE_SHA256"
+  registry-rebenchmark:
+    if: inputs.operation == 'registry-rebenchmark'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8d5e53bddfc74bc61619a305d7f6c915d15ae197
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            bindings/wasm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Independently download public npm release; verify hash and integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/canonical-x64"
+          cd "$RUNNER_TEMP/canonical-x64"
+          curl -fsSL --retry 3 https://registry.npmjs.org/gigachess-wasm/0.1.0 -o registry.json
+          curl -fsSL --retry 3 https://registry.npmjs.org/gigachess-wasm/-/gigachess-wasm-0.1.0.tgz -o gigachess-wasm-0.1.0.tgz
+          echo "$ARCHIVE_SHA256  gigachess-wasm-0.1.0.tgz" | tee SHA256SUMS | sha256sum -c -
+          node -e 'const fs=require("node:fs"),crypto=require("node:crypto"),m=JSON.parse(fs.readFileSync("registry.json")),b=fs.readFileSync("gigachess-wasm-0.1.0.tgz");if(m.name!=="gigachess-wasm"||m.version!=="0.1.0"||m.dist.integrity!=="sha512-"+crypto.createHash("sha512").update(b).digest("base64"))process.exit(1);console.log(m.name,m.version,m.dist.integrity)'
+      - name: Fresh exact registry archive installed consumer, parity, types, paired benchmarks
+        run: node bindings/wasm/scripts/verify-canonical.mjs
+      - name: Bounded one-million repeated corpus, both engines and 2k WASM batches
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/canonical-consumer"
+          export GIGACHESS_FIXTURES="$GITHUB_WORKSPACE/tests/data"
+          node prepare-scale.mjs | tee "$RUNNER_TEMP/canonical-receipts/scale-reference.json"
+          node --expose-gc scale-package.mjs wasm 10000 | tee "$RUNNER_TEMP/canonical-receipts/scale-wasm.json"
+          node --expose-gc scale-package.mjs js 10000 | tee "$RUNNER_TEMP/canonical-receipts/scale-js.json"
+          node --expose-gc scale-package.mjs wasm 2000 | tee "$RUNNER_TEMP/canonical-receipts/scale-wasm-2k.json"
+      - name: Published-package browser smoke and cold/cache/mobile comparison
+        if: matrix.runner == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/canonical-consumer"
+          npm install --ignore-scripts --no-audit --no-fund vite@7.3.1 playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium firefox webkit
+          node browser-consumer.mjs | tee "$RUNNER_TEMP/canonical-receipts/browser.jsonl"
+          node bench-browser.mjs | tee "$RUNNER_TEMP/canonical-receipts/browser-bench.jsonl"
+      - name: Retain independent public registry benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wasm-registry-0.1.0-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/canonical-receipts
+            ${{ runner.temp }}/canonical-x64/registry.json
+            ${{ runner.temp }}/canonical-x64/SHA256SUMS
+
