@@ -1,6 +1,6 @@
 # GigaChess WASM qualification checkpoint, 2026-12-30
 
-Status: initial source qualification green; final canonical artifact and independent release decision pending. No package published, no tag, no website or pure JS package changes.
+Status: exact final source qualification green; canonical archive 5/6 platforms verified, macOS ARM runner pending, independent release decision pending. No package published, no tag, no website or pure JS package changes.
 
 ## Foundation
 
@@ -52,6 +52,42 @@ Adversarial Node-only TypeScript config with no DOM lib found a genuine declarat
 
 ## Native-version admission follow-up
 
-Exact e731185bd8c4cc1c8692a0143383c7123633c23b run [52854515938](https://github.com/AllAloud/gigachess-rs/actions/runs/52854515938) x64/ARM package, native and OpenSpec jobs were all green, including all three strict platform type checks, browser engines and bounded scale. Its x64 archive 7092b6643952aaf4ef9a1ccb9d36d82a758f954868d917e7fa1e8667a8e01206 reproduced in a full clean rebuild; WASM SHA92e9c16b904b569b5bb2f1a7ccb48e618b8b5f631e9b9f6fdef92d221fd93ea6 exactly matched the preceding b4 hosted x64 binary (declaration correction only). Superseded remaining platform jobs were canceled only after source qualification completed; receipts retained.
+Exact e731185bd8c4cc1c8692a0143383c7123633c23b run [52854515938](https://github.com/forceply/gigachess-rs/actions/runs/52854515938) x64/ARM package, native and OpenSpec jobs were all green, including all three strict platform type checks, browser engines and bounded scale. Its x64 archive 7092b6643952aaf4ef9a1ccb9d36d82a758f954868d917e7fa1e8667a8e01206 reproduced in a full clean rebuild; WASM SHA92e9c16b904b569b5bb2f1a7ccb48e618b8b5f631e9b9f6fdef92d221fd93ea6 exactly matched the preceding b4 hosted x64 binary (declaration correction only). Superseded remaining platform jobs were canceled only after source qualification completed; receipts retained.
 
 A final focused adversarial version check established that prior explicit custom WASM initialization could expose the package's static 0.6.1 version while an accidentally different binary reported 0.6.2. A disposable in-memory binary marker mutation (still WebAssembly.validate true) reproduced the acceptance; no disk artifact changed. Native version is now checked after actual instantiation and before setting ready in both Node and browser. Local staged installed Node and actual Vite Chromium test reject this synthetic mismatch and remain uninitialized; valid full 300-game/layout/typed ownership parity and browser perft tests still pass. Existing compiled Rust binary unchanged; this is a version mismatch guard, not a cryptographic signature of an arbitrary caller-provided module. New archive must receive exact final qualification. No further exploratory optimizer changes planned.
+
+
+## Final immutable candidate (8d5e53bd)
+
+Exact source revision `8d5e53bddfc74bc61619a305d7f6c915d15ae197`, run [52855075731](https://github.com/forceply/gigachess-rs/actions/runs/52855075731). Native, strict OpenSpec, Linux x64 package and independent Linux ARM package all SUCCESS. Downloaded canonical artifact [18283029210](https://github.com/forceply/gigachess-rs/actions/runs/52855075731/artifacts/18283029210): `gigachess-wasm-0.1.0.tgz` 193,940 bytes SHA256 `b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6`, independently verified against identical complete clean rebuild. Inner WASM SHA256 `92e9c16b904b569b5bb2f1a7ccb48e618b8b5f631e9b9f6fdef92d221fd93ea6`. Source manifest private=true; staged archive alone has public access metadata; no publisher credentials or publishing step. Independent ARM artifact 18284271047 retained. This canonical archive is the intended release byte sequence, subject to independent approval; superseded packages are not release candidates.
+
+Actual downloaded canonical consumer receipts (all full parity and mismatch guard) identify exactly that SHA, on Node 24.24.0:
+
+| Platform | Job | Artifact | Status |
+|---|---:|---:|---|
+| Linux x64 | 163622136651 | 18283029210 | SUCCESS |
+| Linux ARM64 | 163623583516 | 18283018479 | SUCCESS |
+| Windows x64 | 163623583458 | 18284391160 | SUCCESS |
+| Windows ARM64 | 163623583449 | 18283697854 | SUCCESS |
+| macOS Intel | 163623583507 | 18283662922 | SUCCESS |
+| macOS ARM64 | 163623583466 | pending | queued, runner not assigned at checkpoint |
+
+Exact 300 games/18,954 plies, 960 Chess960 starts, 1,830 castling transitions, 10 key/15 variant/21 Board96/8 Move2 witnesses, transactional malformed-input rejection and safe owned output after growth. All three Vite browser engines passed actual local explicit WASM load, 20 starting moves, perft 197281 and native-version mismatch rejection: Chromium151.0.7922.34, Firefox153.0, WebKit26.5. Three platform-specific strict TypeScript checks pass. Separate disposable local staged-build Node 22.13.0 smoke passed ESM and CommonJS, initialization, exact start FEN and 20 moves; full parity harness uses newer explicit-resource-management syntax, so this is not full minimum-runtime parity qualification.
+
+Final x64 paired 7-repeat warmed medians (ms; same outputs, updated immutable candidate):
+
+| Workload | JS | WASM | UltraChess |
+|---|---:|---:|---:|
+| Count | 63.51 | 8.34 | N/A |
+| Caller-owned lists | 112.87 | 32.51 | 63.64 |
+| Allocated lists vs Ultra immediate borrowed view (different ownership) | 173.01 | 92.51 | 44.08 |
+| Start perft D4×10 | 19.91 | 3.28 | 5.22 |
+| Kiwipete perft D4×10 | 330.65 | 47.43 | 58.39 |
+| Checked SAN 300-game replay ×10 | 61.05 | 27.68 | 198.38 |
+| Checked Move2→Board96 endpoints | 29.89 | 11.04 per-game / 6.88 batch | N/A |
+
+Node fully-ready cold five-repeat medians JS28.72, WASM8.08, Ultra236.24ms. Hosted browser 36 rows (each cell three contexts): navigation-to-first/fully-ready desktop cold JS18.2/29.1, WASM28.8/28.8, Ultra244.7/244.8; cached JS7.6/10.3, WASM24.3/24.3, Ultra235.2/235.2. Emulated mobile cold JS256.8/419.9, WASM562.6/562.6, Ultra1280/1280.1; cached JS31.8/68.9, WASM80.3/80.3, Ultra982/982.3ms. Actual bundled Brotli5 page+assets 52,198/153,682/57,117 bytes respectively; all cached reloads have zero server requests. Mobile simulation only, no physical-device performance claim. Pure JS has first-use advantages, WASM sustained workload advantages; raw borrowed Ultra views are faster than allocating fresh owned copies.
+
+Separate-process x64 million repeated corpus, exact all endpoints digest 130547239, 63,179,875 plies: JS9.478s engine vs WASM2.275s at 10k chunks (4.17×), peak process RSS161.3/155.0 MB, max chunk112.8/26.6ms. WASM2k chunks2.254s, 144.8MB peak RSS, max6.52ms. The 300 unique games are repeated, not a million distinct games. No universal memory/fastest claim. Raw JSON receipts retained in the run artifacts.
+
+Release HOLD pending macOS ARM runner and independent approval; no merge/tag/npm publication or website change. If runner capacity fails, report exact disposition rather than count it green. Download and independently remeasure the published registry artifact before marketing claims.
