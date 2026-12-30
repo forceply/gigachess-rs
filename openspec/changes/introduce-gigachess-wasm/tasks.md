@@ -1,0 +1,16 @@
+## 1. Foundation
+- [ ] 1.1 Bind exact released runtime core without changing native files or crate payload.
+- [ ] 1.2 Pin compiler and wasm-bindgen CLI/dependencies, audit selected MIT licenses and preserve notices.
+- [ ] 1.3 Preserve private pilot methodology and data, verify source/registry checksum.
+
+## 2. Implementation
+- [ ] 2.1 Checked Board96/FEN with explicit variant, legal moves, SAN, null moves and hash/repetition, clone/reset.
+- [ ] 2.2 Ownership-safe preallocated list, bounded typed inputs and transactional checked variable-length batch replay.
+- [ ] 2.3 Explicit browser and Node initialization, ESM/CJS/types, single WASM asset, no implicit network.
+
+## 3. Verification
+- [ ] 3.1 Native/WASM/JS golden vectors, all 960 starts and castling transitions, special/malformed/null tests and real public corpus.
+- [ ] 3.2 Fresh unpacked npm consumer tests for Node and browser engines, no import-side loading, lifecycle and memory growth safety.
+- [ ] 3.3 Actual same-workload comparison against exact JS and UltraChess; separate cold cached/uncached, full warm, raw/owned list, SAN, replay, perft, size/memory. Record raw evidence and losses.
+- [ ] 3.4 Run native no-regression CI and independent archive/provenance checks on x64/ARM; broader browser/mobile qualification honestly tracked.
+- [ ] 3.5 Release preflight and independent owner approval; tag and npm publish only after authorized; download exact registry artifact and repeat comparison before any public ranking.
