@@ -1,6 +1,6 @@
 # GigaChess WASM qualification checkpoint, 2026-12-30
 
-Status: exact final source qualification 9/9 SUCCESS; canonical archive all six platforms verified, owner-authorized npm 0.1.0 published and byte-verified; registry remeasurement active. No package published, no tag, no website or pure JS package changes.
+Status: exact final source qualification 9/9 SUCCESS; canonical archive all six platforms verified, owner-authorized npm 0.1.0 published and byte-verified; independent public-registry x64 remeasurement complete; supplementary hosted registry matrix pending. No package published, no tag, no website or pure JS package changes.
 
 ## Foundation
 
@@ -120,3 +120,8 @@ Manual publish run 52857466028, job 163630292542: exact archive verification and
 Public packument now includes 0.1.0, latest=0.1.0, maintainer itshak. Independent unauthenticated download [registry tarball](https://registry.npmjs.org/gigachess-wasm/-/gigachess-wasm-0.1.0.tgz) verified SHA256 `b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6` and byte-for-byte cmp of the canonical qualification archive. Registry integrity `sha512-cGZbFj1+Bw7TM5hnbm6xGRQuPLsLYg488/jpiNKvQ8n/YfgVudUOtvDLaxiDkiKdNvYP94QXznEEGY5DKmfILw==` independently recomputed; archive 193,940 B, unpackedSize 1,390,164 B, 29 files. No second publish occurred. Queued read-only stage inspection 52857842184 cancelled since no staged approval was still pending. [npm 0.1.0](https://www.npmjs.com/package/gigachess-wasm/v/0.1.0) and [GitHub WASM-specific release](https://github.com/forceply/gigachess-rs/releases/tag/wasm-v0.1.0) available. The GitHub release does not supersede latest native Rust v0.6.1.
 
 Independent public-registry-only rebenchmark [52857971684](https://github.com/forceply/gigachess-rs/actions/runs/52857971684) now active, no credentials or publish step. It downloads exact public registry archive afresh on x64/ARM, verifies hash and integrity, repeats checked parity, strict types, warm/cold, million-corpus endpoint/memory and browser/mobile measures. Do not finalize benchmark claims until its actual results.
+
+
+### Independent published-package cloud x64 measurements completed
+
+[Raw inputs, machine-readable receipts, SHA256 manifest and full comparison](evidence/wasm-0.1.0-registry-cloud-x64/README.md) are deposited in this repository. Fresh external npm registry download verified exact public archive b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6 and SHA512 registry integrity, exact installed consumers and immutable harness 8d5e53bd. Linux x64 shared cloud Intel Xeon Platinum 8573C, Node24.24.0, Chromium158.0.8127.0; 7 warm / 5 cold Node repeats and 36 Chromium desktop/mobile-emulation rows. All checked parity, three strict TypeScript configurations, mismatch rejection, 1M repeated-300-corpus 63,179,875 plies exact endpoints passed. Published-package comparison confirms substantial warmed advantages in caller-owned lists, perft, checked SAN replay and packed Move2 endpoints; raw Ultra borrowed-view list result is faster than fresh WASM allocation, and pure JS startup/payload advantages remain on browser/mobile. Root README and public site may use these scoped exact-registry results, not a global fastest label. Supplementary hosted registry matrix 52857971684 remains independent and pending.
