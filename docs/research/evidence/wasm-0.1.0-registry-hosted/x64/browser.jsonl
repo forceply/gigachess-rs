@@ -1,0 +1,3 @@
+{"browser":"chromium","version":"151.0.7922.34","passed":true,"nativeVersion":"0.6.1","moves":20,"perft":197281,"explicitLocalWasmRequests":1,"mismatchedCoreRejected":true}
+{"browser":"firefox","version":"153.0","passed":true,"nativeVersion":"0.6.1","moves":20,"perft":197281,"explicitLocalWasmRequests":1,"mismatchedCoreRejected":true}
+{"browser":"webkit","version":"26.5","passed":true,"nativeVersion":"0.6.1","moves":20,"perft":197281,"explicitLocalWasmRequests":1,"mismatchedCoreRejected":true}

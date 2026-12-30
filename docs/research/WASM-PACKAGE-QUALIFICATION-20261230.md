@@ -1,6 +1,6 @@
 # GigaChess WASM qualification checkpoint, 2026-12-30
 
-Status: exact final source qualification 9/9 SUCCESS; canonical archive all six platforms verified, owner-authorized npm 0.1.0 published and byte-verified; independent public-registry x64 remeasurement complete; supplementary hosted registry matrix pending. No package published, no tag, no website or pure JS package changes.
+Status: exact final source qualification 9/9 SUCCESS; canonical archive all six platforms verified, owner-authorized npm 0.1.0 published and byte-verified; independent public-registry cloud x64 and hosted x64/ARM remeasurement complete SUCCESS. No package published, no tag, no website or pure JS package changes.
 
 ## Foundation
 
@@ -125,3 +125,8 @@ Independent public-registry-only rebenchmark [52857971684](https://github.com/fo
 ### Independent published-package cloud x64 measurements completed
 
 [Raw inputs, machine-readable receipts, SHA256 manifest and full comparison](evidence/wasm-0.1.0-registry-cloud-x64/README.md) are deposited in this repository. Fresh external npm registry download verified exact public archive b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6 and SHA512 registry integrity, exact installed consumers and immutable harness 8d5e53bd. Linux x64 shared cloud Intel Xeon Platinum 8573C, Node24.24.0, Chromium158.0.8127.0; 7 warm / 5 cold Node repeats and 36 Chromium desktop/mobile-emulation rows. All checked parity, three strict TypeScript configurations, mismatch rejection, 1M repeated-300-corpus 63,179,875 plies exact endpoints passed. Published-package comparison confirms substantial warmed advantages in caller-owned lists, perft, checked SAN replay and packed Move2 endpoints; raw Ultra borrowed-view list result is faster than fresh WASM allocation, and pure JS startup/payload advantages remain on browser/mobile. Root README and public site may use these scoped exact-registry results, not a global fastest label. Supplementary hosted registry matrix 52857971684 remains independent and pending.
+
+
+### Final hosted public registry rebenchmark — PASS
+
+[Run 52857971684](https://github.com/forceply/gigachess-rs/actions/runs/52857971684) completed SUCCESS for both Linux x64 and ARM64 registry jobs (stage inspection intentionally skipped). Actual immutable source harness, public registry archive b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6 and integrity verified, independent full parity/types/guard pass; actual 1M endpoint parity and all Chromium/Firefox/WebKit consumer smoke and 36 Chromium emulated-mobile/browser measurements pass. Downloaded artifacts 18285967497 (x64), 18286365319 (ARM), copied unchanged and per-file checksum verified in [hosted public-registry evidence](evidence/wasm-0.1.0-registry-hosted/README.md). The independent cloud x64 sample and Linux hosted x64/ARM samples all converge on meaningful sustained-workload advantages, with browser initial load, raw borrowed-list and variable resident-memory tradeoffs disclosed. Release completed; no native crate changes.

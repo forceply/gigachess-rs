@@ -1,0 +1,29 @@
+{
+  "run": 52857971684,
+  "job": 163631995797,
+  "artifact": 18285967497,
+  "artifactSHA256": "6953d26ccb77f8f1a9e2a30cd1a9cc3f845bb544c00413f2fc5e2b116da11260",
+  "workflowSHA": "4d92f2020a634e7ec65743a16653b00134f566d2",
+  "harnessSHA": "8d5e53bddfc74bc61619a305d7f6c915d15ae197",
+  "package": "gigachess-wasm@0.1.0",
+  "archiveSHA256": "b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6",
+  "platform": "linux",
+  "arch": "x64",
+  "node": "v24.22.3",
+  "fileSHA256": {
+    "archive-SHA256SUMS": "f82a4c1cb280dd81f3327d9b3a3bbcae173ee25a2a811fa368305ea551f88a90",
+    "archive.json": "b5619855e0c95465cf7e7b2d8a518f6b01e68ec2f62852cf2812da27e3b5a5f3",
+    "browser-bench.jsonl": "9ff6e49905ea0eca0b53949eb885d6f0671d9a24bc8a7e178e1d19395c25debc",
+    "browser.jsonl": "a58f8d784f0653dd6aee14788dd735ee3dd46da68c648d90da57de4842faf40e",
+    "cold.jsonl": "7ec07ba451f12107abdd6bc7b57ccd0bf82205279309bb0f639773473a57e72b",
+    "consumer-package-lock.json": "5d66fac10f056f70c3e454c142e8031a7eaab5279a1f2f43ae989fdacdb3a2c8",
+    "parity.json": "932a312329410d834c71480f5e99ddd1187238f40d5f2c6979ebada6256c2f26",
+    "registry.json": "4cf340fb157fea89e7d794b387d7eaab405405be368a1f981c3b9378af2669c9",
+    "scale-js.json": "e617b3bc07792d55a75d106f42d07b8662f2a7ffbdbd6b880a9677a94b6a8f43",
+    "scale-reference.json": "d8528d28df8ab111c8493dde169925d9359e26c55d63aa8a3e2378a38873d12d",
+    "scale-wasm-2k.json": "943f087e2b34eefc9a840c197753c67b6549e2163c730ffb885814c700481f1c",
+    "scale-wasm.json": "05610a76f97bc46cafead05fddc2f52d9aefaedc1929582d397dee8130989187",
+    "version-guard.json": "0073cbb5a8d024365fd022f6ef241f25897a4982fac00d17b00137162513082f",
+    "warm.jsonl": "0276ea14e96265eb973eb50240a161375be5e6e743a7101f1a17e830c29c367f"
+  }
+}
