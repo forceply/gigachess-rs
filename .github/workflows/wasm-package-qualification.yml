@@ -1,0 +1,144 @@
+name: First-party WASM package qualification (non-publishing)
+
+on:
+  push:
+    branches: [feat/gigachess-wasm-package]
+    paths: ['bindings/wasm/**', '.github/workflows/wasm-package-qualification.yml']
+  pull_request:
+    branches: [main]
+    paths: ['bindings/wasm/**', '.github/workflows/wasm-package-qualification.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: '1.101.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            tests
+            bindings/wasm
+            licenses
+            openspec
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Verify native engine is exact independently published runtime
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin 51922bc493b5fd4e86f9aaffc7c36eb95eba0759
+          git diff --exit-code FETCH_HEAD HEAD -- src build.rs Cargo.toml Cargo.lock
+      - name: Pin Rust and matching official wasm-bindgen binary
+        shell: bash
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --component clippy --component rustfmt
+          rustc --version && cargo --version
+          case "$(uname -m)" in
+            x86_64) triple=x86_64-unknown-linux-musl; sum=98086fb6ceb07d67906c476c7d1ea86fa1a0c6b8ccf5d1023acdaf7088fec862 ;;
+            aarch64) triple=aarch64-unknown-linux-musl; sum=7fee020e871fe4dc66dbda572e7a12f3d7d8178e026f7f287802d0c44daf5b42 ;;
+            *) exit 1 ;;
+          esac
+          archive="wasm-bindgen-0.2.131-$triple.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/$archive" -o "$archive"
+          echo "$sum  $archive" | sha256sum -c -
+          tar xf "$archive"
+          echo "WASM_BINDGEN=$RUNNER_TEMP/wasm-bindgen-0.2.131-$triple/wasm-bindgen" >> "$GITHUB_ENV"
+      - name: Binding format, lint, exact locked package
+        working-directory: bindings/wasm
+        shell: bash
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --target wasm32-unknown-unknown --release --lib --no-deps -- -D warnings
+          cargo tree --locked --target wasm32-unknown-unknown -e normal | tee "$RUNNER_TEMP/wasm-dependency-tree.txt"
+          node scripts/build-package.mjs
+          npm pack ./package --pack-destination "$RUNNER_TEMP" --json | tee "$RUNNER_TEMP/pack.json"
+          sha256sum "$RUNNER_TEMP/gigachess-wasm-0.1.0.tgz" package/dist/*.wasm | tee "$RUNNER_TEMP/SHA256SUMS"
+      - name: Fresh installed consumer, correctness and TypeScript
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/wasm-consumer"
+          cd "$RUNNER_TEMP/wasm-consumer"
+          npm init -y
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/gigachess-wasm-0.1.0.tgz" gigachess@0.10.1 ultrachess@1.4.0 typescript@5.9.3
+          cp "$GITHUB_WORKSPACE"/bindings/wasm/tests/* .
+          export GIGACHESS_FIXTURES="$GITHUB_WORKSPACE/tests/data"
+          node test-package.mjs | tee "$RUNNER_TEMP/parity.json"
+          npx --no-install tsc --strict --module NodeNext --target ES2022 --lib ES2022,DOM,ESNext.Disposable --noEmit types-consumer.mts
+      - name: Paired seven-repeat real and cold workloads
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/wasm-consumer"
+          export GIGACHESS_FIXTURES="$GITHUB_WORKSPACE/tests/data"
+          node bench-package.mjs | tee "$RUNNER_TEMP/warm.jsonl"
+          for i in 1 2 3 4 5; do
+            for n in wasm js ultra; do node cold-package.mjs "$n"; done
+          done | tee "$RUNNER_TEMP/cold.jsonl"
+      - name: Vite browser consumer (Chromium, Firefox, WebKit; no publication)
+        if: matrix.runner == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/wasm-consumer"
+          npm install --ignore-scripts --no-audit --no-fund vite@7.3.1 playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium firefox webkit
+          node browser-consumer.mjs | tee "$RUNNER_TEMP/browser.jsonl"
+      - name: Retain non-publishing package qualification receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wasm-candidate-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/gigachess-wasm-0.1.0.tgz
+            ${{ runner.temp }}/pack.json
+            ${{ runner.temp }}/SHA256SUMS
+            ${{ runner.temp }}/wasm-dependency-tree.txt
+            ${{ runner.temp }}/parity.json
+            ${{ runner.temp }}/warm.jsonl
+            ${{ runner.temp }}/cold.jsonl
+            ${{ runner.temp }}/browser.jsonl
+
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: '1.101.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            tests
+            examples
+            benches
+            scripts
+      - name: Native no-regression tests (independent of binding)
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          cargo test --locked --no-default-features
+          cargo test --locked --all-features
+
+  openspec:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            openspec
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - run: npx --yes @fission-ai/openspec@1.13.0 validate introduce-gigachess-wasm --strict --no-interactive

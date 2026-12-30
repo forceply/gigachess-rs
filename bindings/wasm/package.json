@@ -1,0 +1,23 @@
+{
+  "name": "gigachess-wasm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Optional native GigaChess Rust WebAssembly engine with checked Board96 and Move2, legal chess/Chess960 rules and bulk replay",
+  "repository": {"type":"git","url":"git+https://github.com/forceply/gigachess-rs.git","directory":"bindings/wasm"},
+  "homepage": "https://forceply.com/libraries/gigachess",
+  "engines": {"node": ">=22.13.0"},
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "browser": {"types":"./index.d.ts","default":"./browser.mjs"},
+      "node": {"types":"./node.d.ts","default":"./node.mjs"},
+      "types":"./index.d.ts",
+      "default":"./browser.mjs"
+    }
+  },
+  "files": ["index.d.ts","node.d.ts","api.mjs","browser.mjs","node.mjs","dist","LICENSE","THIRD_PARTY_NOTICES.md","licenses","README.md"],
+  "keywords": ["chess","chess960","wasm","webassembly","bitboard","movegen","board96","moves2"],
+  "scripts": {"build":"node scripts/build-package.mjs"}
+}

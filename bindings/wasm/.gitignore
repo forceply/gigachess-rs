@@ -1,0 +1,6 @@
+/target/
+/package/
+/node_modules/
+*.tgz
+/test-consumer/
+/pack.json
