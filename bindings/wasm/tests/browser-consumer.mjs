@@ -11,6 +11,18 @@ writeFileSync("index.html", '<!doctype html><html><head><meta charset="utf-8"><t
 writeFileSync("app.mjs", `
 import {Board, initialize, initialized, replayBatch, nativeVersion} from "gigachess-wasm";
 window.imported = !initialized();
+window.rejectMismatchedCore = async (url) => {
+  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  const marker = new TextEncoder().encode("0.6.1");
+  let found=0;
+  for(let i=0;i<=bytes.length-marker.length;i++){
+    if(marker.every((value,j)=>bytes[i+j]===value)){bytes[i+4]=0x32;found++;i+=4;}
+  }
+  if(!found || !WebAssembly.validate(bytes)) throw Error("invalid mismatch fixture");
+  let rejected=false;
+  try{await initialize(bytes);}catch(error){rejected=String(error).includes("Incompatible GigaChess WASM core: expected 0.6.1, got 0.6.2");}
+  return rejected && !initialized();
+};
 window.run = async () => {
   try {
     if (initialized()) throw Error("implicit initialization");
@@ -52,6 +64,12 @@ try {
    if(process.env.BROWSER_EXECUTABLE && name==="chromium") options={...options,executablePath:process.env.BROWSER_EXECUTABLE,args:["--no-sandbox","--disable-setuid-sandbox"]};
    const browser=await pw[name].launch(options);
    try {
+     const mismatch=await browser.newPage();
+     await mismatch.goto(url);
+     await mismatch.waitForFunction(()=>window.imported===true);
+     const asset=url+"/assets/"+assets.find(x=>x.endsWith(".wasm"));
+     assert.equal(await mismatch.evaluate(asset=>window.rejectMismatchedCore(asset),asset),true);
+     await mismatch.close();
      const page=await browser.newPage();
      const requests=[];
      page.on("request",r=>requests.push(r.url()));
@@ -64,7 +82,7 @@ try {
      assert.equal(status.passed,true,JSON.stringify(status));
      assert.ok(requests.every(x=>x.startsWith(url+"/")));
      assert.equal(requests.filter(x=>x.endsWith(".wasm")).length,1);
-     console.log(JSON.stringify({browser:name,version:browser.version(),...status,explicitLocalWasmRequests:1}));
+     console.log(JSON.stringify({browser:name,version:browser.version(),...status,explicitLocalWasmRequests:1,mismatchedCoreRejected:true}));
    } finally { await browser.close(); }
  }
 }finally{server.close();}

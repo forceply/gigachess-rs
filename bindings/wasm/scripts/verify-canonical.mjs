@@ -37,6 +37,7 @@ function capture(name,args){
  const text=execute(process.execPath,args,{capture:true});
  process.stdout.write(text);writeFileSync(join(out,name),text);return text;
 }
+capture("version-guard.json",["version-guard.mjs"]);
 capture("parity.json",["test-package.mjs"]);
 const tsc=join(consumer,"node_modules","typescript","bin","tsc");
 execute(process.execPath,[tsc,"--strict","--module","NodeNext","--target","ES2022","--lib","ES2022,ESNext.Disposable","--types","node","--noEmit","types-consumer.mts"]);

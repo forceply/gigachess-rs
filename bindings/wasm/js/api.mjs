@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Checked facade. Raw generated ABI and memory are not package exports.
+export const nativeVersion = "0.6.1";
+export function validateNativeVersion(raw) {
+  const actual = raw.nativeVersion();
+  if (actual !== nativeVersion) throw new Error("Incompatible GigaChess WASM core: expected " + nativeVersion + ", got " + actual);
+}
 const MAX_WORDS = 4 * 1024 * 1024;
 const MAX_GAMES = 65536;
 const MAX_GAME_PLIES = 65536;

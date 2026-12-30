@@ -94,6 +94,7 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/gigachess-wasm-0.1.0.tgz" gigachess@0.10.1 ultrachess@1.4.0 typescript@5.9.3 @types/node@24.10.1
           cp "$GITHUB_WORKSPACE"/bindings/wasm/tests/* .
           export GIGACHESS_FIXTURES="$GITHUB_WORKSPACE/tests/data"
+          node version-guard.mjs | tee "$RUNNER_TEMP/version-guard.json"
           node test-package.mjs | tee "$RUNNER_TEMP/parity.json"
           npx --no-install tsc --strict --module NodeNext --target ES2022 --lib ES2022,ESNext.Disposable --types node --noEmit types-consumer.mts
           npx --no-install tsc --strict --module NodeNext --target ES2022 --lib ES2022,DOM,ESNext.Disposable --noEmit types-node-dom.mts
@@ -139,6 +140,7 @@ jobs:
             ${{ runner.temp }}/SHA256SUMS
             ${{ runner.temp }}/wasm-dependency-tree.txt
             ${{ runner.temp }}/parity.json
+            ${{ runner.temp }}/version-guard.json
             ${{ runner.temp }}/warm.jsonl
             ${{ runner.temp }}/cold.jsonl
             ${{ runner.temp }}/browser.jsonl

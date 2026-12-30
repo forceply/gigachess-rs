@@ -14,6 +14,11 @@ GigaChess SHALL provide an optional MIT-licensed npm WASM package based on the s
 - **WHEN** a consumer installs the verified npm archive in Node or a browser bundler
 - **THEN** the documented import resolves, initializes the admitted binary and performs legal board operations.
 
+#### Scenario: Incompatible caller-supplied binary
+
+- **WHEN** an explicitly provided WASM module reports a different actual native core version
+- **THEN** initialization rejects the module, cannot mark the API ready, and Board creation remains disabled.
+
 ### Requirement: Checked portable board contract
 
 The WASM API SHALL preserve explicit Standard/Chess960 identity, checked Board96, canonical Move2, SAN, Polyglot/FIDE keys and native null-move semantics. It SHALL not expose mutable native data or publish a partial failing replay.
