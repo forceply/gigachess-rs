@@ -1,6 +1,6 @@
 # GigaChess WASM
 
-Optional first-party native GigaChess Rust engine for JavaScript/TypeScript. Experimental release candidate, not yet published. MIT.
+Optional first-party native GigaChess Rust engine for JavaScript/TypeScript. Native rules, binary interchange and bulk replay. MIT.
 
 Use the pure TypeScript `gigachess` package for a lightweight, immediately usable portable chess rules engine. Use this optional WASM package when repeated move generation, perft and compact checked replay can amortize initialization. Both share Board96 and Move2 wire semantics and preserve native chess/Chess960 rules.
 
@@ -25,3 +25,12 @@ Board rules: explicit variant string standard/chess960; `Board.fromFen`, `fromBi
 Owned results from `toBinary`, `legalMoves` and `legalMovesInto` survive native memory growth and board disposal. Board objects own native resources, use `using` or `free()`. Explicit perft bound 6 plies; long synchronous workloads should run in a worker. WASM linear memory may retain its grown capacity after freeing objects.
 
 The first pilot measured meaningful speedups for repeated workloads, but mixed cached/cold browser behaviors and payload tradeoffs. No universal fastest statement is made. Full native and package qualification, independent release acceptance and post-publication remeasurement are mandatory before a public performance comparison.
+
+Release archive qualification uses one canonical x86-64 CI-built npm tarball,
+clean same-host rebuild, then runs the exact same archive on ARM64. An
+independent ARM build is useful source-portability evidence but not silently
+substituted for the canonical published bytes. Compiler source paths are
+normalized; hosted jobs are non-publishing. The source manifest is private; explicit
+release-candidate staging mode alone produces publish-ready metadata in the isolated
+archive, never publishes. Post-publication timings must
+consume the downloaded npm archive, not a local source build.

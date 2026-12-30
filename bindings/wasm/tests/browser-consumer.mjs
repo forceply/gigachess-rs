@@ -29,7 +29,8 @@ window.run = async () => {
   } catch (error) { window.result={passed:false,error:String(error)}; }
 };
 `);
-const build=spawnSync(process.execPath,[resolve("node_modules/vite/bin/vite.js"),"build"],{stdio:"inherit"});
+const build=spawnSync(process.execPath,[resolve("node_modules/vite/bin/vite.js"),"build"],{stdio:["ignore","pipe","pipe"],encoding:"utf8"});
+process.stderr.write(build.stdout??"");process.stderr.write(build.stderr??"");
 if(build.error)throw build.error;
 assert.equal(build.status,0);
 const output=resolve("dist");

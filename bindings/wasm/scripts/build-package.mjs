@@ -3,6 +3,7 @@ import {spawnSync} from "node:child_process";
 import {cpSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {join, resolve} from "node:path";
+import {homedir} from "node:os";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const repo = resolve(root, "../..");
 const target = join(root, "target");
@@ -19,8 +20,12 @@ if (exec(cli, ["--version"], {stdio: ["ignore", "pipe", "inherit"]}).trim() !== 
 }
 const coreManifest = readFileSync(join(repo, "Cargo.toml"), "utf8");
 if (!/^version\s*=\s*"0\.6\.1"/m.test(coreManifest)) throw new Error("Unqualified native core version");
+const encodedFlags = [
+  "--remap-path-prefix=" + repo + "=/gigachess-source",
+  "--remap-path-prefix=" + resolve(process.env.CARGO_HOME ?? join(homedir(), ".cargo")) + "=/cargo-registry"
+].join("\u001f");
 exec("cargo", ["build", "--manifest-path", join(root,"Cargo.toml"), "--locked", "--release",
-  "--lib", "--target", "wasm32-unknown-unknown"], {env: {...process.env, CARGO_TARGET_DIR: target}});
+  "--lib", "--target", "wasm32-unknown-unknown"], {env: {...process.env, CARGO_TARGET_DIR: target, CARGO_ENCODED_RUSTFLAGS: encodedFlags}});
 rmSync(pkg, {recursive: true, force: true});
 mkdirSync(join(pkg,"dist"), {recursive: true});
 exec(cli, ["--target", "web", "--out-dir", join(pkg,"dist"),
@@ -30,6 +35,15 @@ cpSync(join(repo,"LICENSE"), join(pkg,"LICENSE"));
 cpSync(join(root,"licenses"),join(pkg,"licenses"),{recursive:true});
 for (const name of ["README.md","THIRD_PARTY_NOTICES.md"]) cpSync(join(root,name),join(pkg,name));
 const manifest = JSON.parse(readFileSync(join(root,"package.json"), "utf8"));
+if (manifest.private !== true) throw new Error("Source manifest must remain non-publishable");
+const mode = process.env.GIGACHESS_WASM_PACK_MODE ?? "private";
+if (mode !== "private" && mode !== "release-candidate") throw new Error("Unrecognized pack mode");
+if (mode === "release-candidate") {
+  // Staging only: no registry operation, credentials, tag, or source mutation.
+  // Owner-approved publishing can later use precisely the qualified archive.
+  delete manifest.private;
+  manifest.publishConfig = {access: "public"};
+}
 delete manifest.scripts; // packed package has no install/build script
 writeFileSync(join(pkg,"package.json"),JSON.stringify(manifest,null,2)+"\n");
-console.log("Built private qualified-candidate package directory; no publication: " + pkg);
+console.log("Built " + mode + " package staging directory; no publication: " + pkg);

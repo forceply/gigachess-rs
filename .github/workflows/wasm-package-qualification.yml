@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 35
     env:
       RUSTUP_TOOLCHAIN: '1.101.0'
+      GIGACHESS_WASM_PACK_MODE: 'release-candidate'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -67,8 +68,23 @@ jobs:
           cargo clippy --locked --target wasm32-unknown-unknown --release --lib --no-deps -- -D warnings
           cargo tree --locked --target wasm32-unknown-unknown -e normal | tee "$RUNNER_TEMP/wasm-dependency-tree.txt"
           node scripts/build-package.mjs
+          node -e 'const a=require("./package.json"),b=require("./package/package.json");if(a.private!==true||b.private===true||b.publishConfig.access!=="public")process.exit(1)'
           npm pack ./package --pack-destination "$RUNNER_TEMP" --json | tee "$RUNNER_TEMP/pack.json"
           sha256sum "$RUNNER_TEMP/gigachess-wasm-0.1.0.tgz" package/dist/*.wasm | tee "$RUNNER_TEMP/SHA256SUMS"
+      - name: Clean x64 rebuild must reproduce canonical npm archive
+        if: matrix.runner == 'ubuntu-24.04'
+        working-directory: bindings/wasm
+        shell: bash
+        run: |
+          if grep -aFq "$GITHUB_WORKSPACE" package/dist/gigachess_wasm_bindings_bg.wasm; then
+            echo 'Absolute checkout path leaked into WASM'; exit 1
+          fi
+          cargo clean --target-dir target
+          node scripts/build-package.mjs
+          mkdir "$RUNNER_TEMP/clean-rebuild"
+          npm pack ./package --pack-destination "$RUNNER_TEMP/clean-rebuild"
+          cmp "$RUNNER_TEMP/gigachess-wasm-0.1.0.tgz" "$RUNNER_TEMP/clean-rebuild/gigachess-wasm-0.1.0.tgz"
+          sha256sum "$RUNNER_TEMP/clean-rebuild/gigachess-wasm-0.1.0.tgz" | tee "$RUNNER_TEMP/rebuild-SHA256.txt"
       - name: Fresh installed consumer, correctness and TypeScript
         shell: bash
         run: |
@@ -89,6 +105,15 @@ jobs:
           for i in 1 2 3 4 5; do
             for n in wasm js ultra; do node cold-package.mjs "$n"; done
           done | tee "$RUNNER_TEMP/cold.jsonl"
+      - name: Bounded one-million repeated real-corpus endpoints and memory
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/wasm-consumer"
+          export GIGACHESS_FIXTURES="$GITHUB_WORKSPACE/tests/data"
+          node prepare-scale.mjs | tee "$RUNNER_TEMP/scale-reference.json"
+          node --expose-gc scale-package.mjs wasm 10000 | tee "$RUNNER_TEMP/scale-wasm.json"
+          node --expose-gc scale-package.mjs js 10000 | tee "$RUNNER_TEMP/scale-js.json"
+          node --expose-gc scale-package.mjs wasm 2000 | tee "$RUNNER_TEMP/scale-wasm-2k.json"
       - name: Vite browser consumer (Chromium, Firefox, WebKit; no publication)
         if: matrix.runner == 'ubuntu-24.04'
         shell: bash
@@ -97,6 +122,10 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund vite@7.3.1 playwright@1.62.1
           npx --no-install playwright install --with-deps chromium firefox webkit
           node browser-consumer.mjs | tee "$RUNNER_TEMP/browser.jsonl"
+          node bench-browser.mjs | tee "$RUNNER_TEMP/browser-bench.jsonl"
+      - name: Record installed comparison tool lock
+        if: always()
+        run: if [[ -f "$RUNNER_TEMP/wasm-consumer/package-lock.json" ]]; then cp "$RUNNER_TEMP/wasm-consumer/package-lock.json" "$RUNNER_TEMP/consumer-package-lock.json"; fi
       - name: Retain non-publishing package qualification receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -111,6 +140,44 @@ jobs:
             ${{ runner.temp }}/warm.jsonl
             ${{ runner.temp }}/cold.jsonl
             ${{ runner.temp }}/browser.jsonl
+            ${{ runner.temp }}/browser-bench.jsonl
+            ${{ runner.temp }}/scale-reference.json
+            ${{ runner.temp }}/scale-wasm.json
+            ${{ runner.temp }}/scale-js.json
+            ${{ runner.temp }}/scale-wasm-2k.json
+            ${{ runner.temp }}/rebuild-SHA256.txt
+            ${{ runner.temp }}/consumer-package-lock.json
+
+  canonical-consumer:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      CANONICAL_SCALE: ${{ matrix.runner == 'ubuntu-24.04-arm' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            bindings/wasm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wasm-candidate-ubuntu-24.04
+          path: ${{ runner.temp }}/canonical-x64
+      - name: Verify exact x64 archive on this consumer platform, never rebuild
+        run: node bindings/wasm/scripts/verify-canonical.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wasm-canonical-${{ matrix.runner }}
+          path: ${{ runner.temp }}/canonical-receipts
 
   native:
     runs-on: ubuntu-24.04
