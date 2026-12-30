@@ -91,3 +91,14 @@ Node fully-ready cold five-repeat medians JS28.72, WASM8.08, Ultra236.24ms. Host
 Separate-process x64 million repeated corpus, exact all endpoints digest 130547239, 63,179,875 plies: JS9.478s engine vs WASM2.275s at 10k chunks (4.17×), peak process RSS161.3/155.0 MB, max chunk112.8/26.6ms. WASM2k chunks2.254s, 144.8MB peak RSS, max6.52ms. The 300 unique games are repeated, not a million distinct games. No universal memory/fastest claim. Raw JSON receipts retained in the run artifacts.
 
 Release HOLD pending macOS ARM runner and independent approval; no merge/tag/npm publication or website change. If runner capacity fails, report exact disposition rather than count it green. Download and independently remeasure the published registry artifact before marketing claims.
+
+### Independent physical macOS ARM64 consumer check
+
+While hosted macOS ARM64 job 163623583466 remained queued without a runner, an authorized physical ARM64 macOS 27.2.1 consumer used existing Node 26.10.0 and an isolated, non-global npm cache. The exact canonical x64 archive `b5041aa1adfad0e9e10cab03ff2dc5aa49f52bac9b57c2e0232f08253066cde6` was transferred and SHA-256 verified before and after fresh npm installation alongside exact published GigaChess JS 0.10.1. Installed WASM SHA `92e9c16b904b569b5bb2f1a7ccb48e618b8b5f631e9b9f6fdef92d221fd93ea6` matched the canonical inner artifact. The unmodified immutable-source test harness and fixtures executed in an isolated temporary directory; actual output:
+
+```json
+{"mismatchedCoreRejected":true,"remainedUninitialized":true}
+{"nativeVersion":"0.6.1","hashCases":10,"variantCases":15,"boardCases":21,"moveCases":8,"chess960Cases":960,"castles":1830,"realGames":300,"realPlies":18954,"batchGames":300,"checkedInput":true,"ownedOutputAfterGrowth":true}
+```
+
+ESM/CJS admission is included in the unchanged test. This is actual physical macOS ARM64 installed-package correctness PASS, not hosted CI, benchmark, browser or old macOS-minimum coverage. Only 6,132 KiB temporary allocation; no builds, global installs, settings or permissions changes. The hosted platform job remains pending independently. Runtime/package source remains frozen and publication not performed.
